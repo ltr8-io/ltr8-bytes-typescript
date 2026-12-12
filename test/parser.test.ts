@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BYTES_ENCODINGS,
   BytesConstraintError,
   bytesOptionViolations,
   bytesParser,
   BytesSyntaxError,
+  bytesText,
   parseBytes,
   tryParseBytes,
   type BytesConstraint,
@@ -154,6 +155,43 @@ describe('the options of a parser', () => {
       constraint: 'MIN_LENGTH',
       count: 1,
     });
+  });
+
+  // Octets are decoded into an array the library makes, so a read that makes none decodes nothing.
+  it.each(BYTES_ENCODINGS)('in %s, a count is refused with nothing decoded', (encoding) => {
+    const count = 10;
+    const text = bytesText(new Uint8Array(count), encoding);
+    const admits = bytesParser(encoding, { length: count });
+    const refuses = [
+      bytesParser(encoding, { minLength: count + 1 }),
+      bytesParser(encoding, { maxLength: count - 1 }),
+      bytesParser(encoding, { length: count + 1 }),
+    ];
+    let made = 0;
+    vi.stubGlobal(
+      'Uint8Array',
+      new Proxy(Uint8Array, {
+        construct(target, args: ConstructorParameters<typeof Uint8Array>) {
+          made++;
+          return new target(...args);
+        },
+      }),
+    );
+    try {
+      admits.parse(text);
+      expect(made).toBe(1);
+      admits.tryParse(text);
+      expect(made).toBe(2);
+      for (const parser of refuses) {
+        expect(() => parser.parse(text)).toThrow(BytesConstraintError);
+        expect(parser.tryParse(text)).toBeUndefined();
+        expect(parser.isValid(text)).toBe(false);
+        expect(parser.refusal(text)).toMatchObject({ count });
+      }
+      expect(made).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('violation judges the length of an array, and nothing in it', () => {

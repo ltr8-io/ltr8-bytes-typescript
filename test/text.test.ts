@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   BYTES_ENCODINGS,
@@ -140,5 +141,12 @@ describe('the arrays of a read and of a write', () => {
     const refused = new TypeError('octets must be a Uint8Array');
     expect(() => bytesText(value as Uint8Array, 'BASE64')).toThrow(refused);
     expect(() => bytesParser('BASE64').violation(value as Uint8Array)).toThrow(refused);
+  });
+
+  it('an array of another realm is refused, and a copy of it is read', () => {
+    const foreign = runInNewContext('new Uint8Array([77, 97, 110])') as Uint8Array;
+    expect(() => bytesText(foreign, 'BASE64')).toThrow(TypeError);
+    expect(() => bytesParser('BASE64').violation(foreign)).toThrow(TypeError);
+    expect(bytesText(new Uint8Array(foreign), 'BASE64')).toBe('TWFu');
   });
 });

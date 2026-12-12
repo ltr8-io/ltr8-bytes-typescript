@@ -24,8 +24,8 @@ import {
 
 /**
  * The judge of ltr8-bytes' stated cases: each is asked of every entry point of `src/`, the
- * three reads of a text and the three of a parser, the refusal answered as data by each, the
- * writer, and the two judges of a parser's options.
+ * three reads of a text and the three of a parser, the refusal answered as data by each, a
+ * parser's judgement of the octets read, the writer, and the two judges of a parser's options.
  */
 
 const FORMAT: Format = {
@@ -91,6 +91,17 @@ export function judgeBytes(c: HubCase): string[] {
   // A case with no option is asked of the library's own reads too: they are the parser with no
   // option set.
   const plain = c.options === undefined;
+  // A text of the encoding, read with no option, is judged by the case's options as octets: they
+  // name the case's constraint, or nothing where it accepts the text.
+  if (c.refused?.reason === undefined) {
+    const octets = tryParseBytes(text, encoding);
+    const broken = octets === undefined ? undefined : parser.violation(octets)?.toLowerCase();
+    if (broken !== c.refused?.constraint) {
+      out.push(
+        `parser.violation answered ${String(broken)}, expected ${String(c.refused?.constraint)}`,
+      );
+    }
+  }
   return [
     ...out,
     ...judgeRead<Uint8Array, BytesRefusal>(c, {

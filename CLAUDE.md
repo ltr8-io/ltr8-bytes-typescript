@@ -199,13 +199,14 @@ Each is easy to break silently; the test that holds it is named.
 - **A refusal as data is the one the error carries**, for the functions and for a parser alike
   (`refusal.test.ts`).
 - **No host decoder is called.** `atob`, `Buffer` and `Uint8Array.fromBase64` each take texts RFC
-  4648 does not write or refuse ones this library reads, and none gives an index
-  (`equivalence.test.ts`, against an oracle of its own).
+  4648 does not write or refuse ones this library reads, and none gives an index. The typecheck keeps
+  them out of `src/`: `tsconfig.json`'s empty `types` and its `lib` of ES2023 alone name none of
+  them. That the answers are RFC 4648's is `equivalence.test.ts`'s, against an oracle of its own.
 - **Non-canonical trailing bits are read, and written as zero** (`text.test.ts`).
 - **The arrays are the caller's**: each read returns a new one, and none given is kept or changed
   (`text.test.ts`).
 - **The number of octets is judged after the text and before anything is decoded**, in the order
-  minimum, maximum, exact length (`parser.test.ts`).
+  minimum, maximum, exact length: a text refused for its number makes no array (`parser.test.ts`).
 - **Options that admit no number of octets make no parser**, and every violation is reported, in
   the order they are judged (`parser.test.ts`).
 - **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
