@@ -25,7 +25,20 @@ import * as esm from '@ltr8/bytes';
 import { createRequire } from 'node:module';
 
 // The surface is what test/surface.test.ts lists, in both forms of the package.
-const expected = '';
+const expected = [
+  'BYTES_ENCODINGS',
+  'BytesConstraintError',
+  'BytesSyntaxError',
+  'bytesOptionViolations',
+  'bytesParser',
+  'bytesRefusal',
+  'bytesText',
+  'isValidBytes',
+  'parseBytes',
+  'tryParseBytes',
+]
+  .sort()
+  .join();
 if (Object.keys(esm).sort().join() !== expected) {
   throw new Error(`ESM: exports ${Object.keys(esm).join()}`);
 }
