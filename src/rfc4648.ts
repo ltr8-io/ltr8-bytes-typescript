@@ -107,10 +107,57 @@ function base16Values(): Int8Array {
   return values;
 }
 
+/** The bits a character of each alphabet holds. */
+const BITS: Readonly<Record<BytesEncoding, number>> = Object.freeze({
+  BASE64: 6,
+  BASE64URL: 6,
+  BASE32: 5,
+  BASE16: 4,
+});
+
+/** The longest run of `=` that ends a text of each encoding. */
+const MOST_PADDING: Readonly<Record<BytesEncoding, number>> = Object.freeze({
+  BASE64: 2,
+  BASE64URL: 2,
+  BASE32: 6,
+  BASE16: 0,
+});
+
+/**
+ * The octets a text of `size` UTF-8 bytes holds by its size and its padding, unread: the whole
+ * octets of as many characters of the alphabet, the `=` that end it left out. Of a text of the
+ * encoding it is the number read, and of any other it decides alone what a parser's options admit.
+ */
+export function octetsOfSize(encoding: BytesEncoding, text: string, size: number): number {
+  let pads = 0;
+  while (pads < MOST_PADDING[encoding] && text.charCodeAt(text.length - 1 - pads) === PAD) {
+    pads++;
+  }
+  return Math.floor(((size - pads) * BITS[encoding]) / 8);
+}
+
+/** The UTF-8 bytes of the text; a lone surrogate, which has no UTF-8, counts three. */
+export function utf8Size(text: string): number {
+  let size = text.length;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    if (unit >= 0x80) {
+      const point = text.codePointAt(i) ?? 0;
+      if (point > 0xffff) {
+        // Four bytes of two units.
+        size += 2;
+        i++;
+      } else {
+        size += point < 0x800 ? 1 : 2;
+      }
+    }
+  }
+  return size;
+}
+
 /**
  * The octets a valid text holds, known from its length and its padding alone, or -1 where its
- * length, or base32's run of padding, already refuses it. A parser judges the count, and sizes
- * the array, before a character is scanned.
+ * length, or base32's run of padding, already refuses it: the size of the array a read makes.
  */
 export function count(encoding: BytesEncoding, text: string): number {
   const length = text.length;

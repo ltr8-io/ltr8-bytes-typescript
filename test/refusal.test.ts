@@ -67,6 +67,10 @@ describe('bytesRefusal', () => {
     expect(character).toEqual({ reason: 'CHARACTER', index: 2 });
   });
 
+  it('counts an index in UTF-16 units, as the error does', () => {
+    expect(bytesRefusal('\u{1f600}AAAAA==', 'BASE32')).toEqual({ reason: 'PADDING', index: 7 });
+  });
+
   it('answers frozen data', () => {
     for (const text of ['TWE', 'TW$=', '=AAA', 'TQ==x']) {
       expect(Object.isFrozen(bytesRefusal(text, 'BASE64')), text).toBe(true);
@@ -100,17 +104,16 @@ describe("a parser's refusal", () => {
     }
   });
 
-  it('names the option and the count of octets where the text is of the encoding', () => {
+  it('names the option and the count of octets its size gives', () => {
     const refused = bytesParser('BASE16', { minLength: 3 }).refusal('00ff');
     expect(refused).toEqual({ constraint: 'MIN_LENGTH', count: 2 });
     expect(Object.isFrozen(refused)).toBe(true);
   });
 
-  it('refuses a text not of the encoding as such, whatever its count', () => {
-    expect(bytesParser('BASE16', { minLength: 3 }).refusal('0g')).toEqual({
-      reason: 'CHARACTER',
-      index: 1,
-    });
+  it('refuses a text not of the encoding for its count first', () => {
+    const parser = bytesParser('BASE16', { minLength: 2 });
+    expect(parser.refusal('0g')).toEqual({ constraint: 'MIN_LENGTH', count: 1 });
+    expect(parser.refusal('0g00')).toEqual({ reason: 'CHARACTER', index: 1 });
   });
 
   it('throws a TypeError for what is no text', () => {

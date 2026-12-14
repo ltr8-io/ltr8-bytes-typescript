@@ -32,6 +32,8 @@ const FORMAT: Format = {
   options: ['min_length', 'max_length', 'length'],
   reasons: { LENGTH: false, CHARACTER: true, PADDING: true, TRAILING: true },
   constraints: ['min_length', 'max_length', 'length'],
+  // Each is judged of a text of the encoding or not, by the octets its size gives.
+  textConstraints: ['min_length', 'max_length', 'length'],
   writes: true,
 };
 
@@ -93,9 +95,9 @@ export function judgeBytes(c: HubCase): string[] {
   const plain = c.options === undefined;
   // A text of the encoding, read with no option, is judged by the case's options as octets: they
   // name the case's constraint, or nothing where it accepts the text.
-  if (c.refused?.reason === undefined) {
-    const octets = tryParseBytes(text, encoding);
-    const broken = octets === undefined ? undefined : parser.violation(octets)?.toLowerCase();
+  const octets = c.refused?.reason === undefined ? tryParseBytes(text, encoding) : undefined;
+  if (octets !== undefined) {
+    const broken = parser.violation(octets)?.toLowerCase();
     if (broken !== c.refused?.constraint) {
       out.push(
         `parser.violation answered ${String(broken)}, expected ${String(c.refused?.constraint)}`,

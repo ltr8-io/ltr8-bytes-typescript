@@ -54,8 +54,8 @@ describe('a parser with no option set', () => {
   it.each(BYTES_ENCODINGS)('in %s, reads as the functions of its encoding do', (encoding) => {
     const parser = bytesParser(encoding);
     expect(parser.encoding).toBe(encoding);
-    expect(parser.options).toEqual({});
-    expect(bytesParser(encoding, {}).options).toEqual({});
+    expect(parser.options).toEqual({ maxLength: 16_777_216 });
+    expect(bytesParser(encoding, {}).options).toEqual({ maxLength: 16_777_216 });
     const random = seeded(BYTES_ENCODINGS.indexOf(encoding) + 1);
     const pool = [...characters(ALPHABET[encoding]), '=', '$'];
     for (let n = 0; n < 2_000; n++) {
@@ -107,13 +107,17 @@ describe('the options of a parser', () => {
     expect(bytesParser('BASE64', { length: -0 }).options).toEqual({ length: 0 });
   });
 
-  /** An option beyond the octets an array can hold is coherent, and judged as a number. */
-  it('an option beyond the length of any array is judged as a number', () => {
-    judged(bytesParser('BASE64', { maxLength: Number.MAX_SAFE_INTEGER }), 'TWFu', undefined, 3);
-    judged(bytesParser('BASE64', { minLength: Number.MAX_SAFE_INTEGER }), 'TWFu', 'MIN_LENGTH', 3);
-    judged(bytesParser('BASE64', { length: 2 ** 40 }), 'TWFu', 'LENGTH', 3);
-    judged(bytesParser('BASE64', { maxLength: 2 ** 63 }), 'TWFu', undefined, 3);
-    judged(bytesParser('BASE64', { minLength: 2 ** 63 }), 'TWFu', 'MIN_LENGTH', 3);
+  it('are each taken to 128 MiB, and a length past 16 MiB needs no other', () => {
+    judged(bytesParser('BASE64', { maxLength: 134_217_728 }), 'TWFu', undefined, 3);
+    judged(
+      bytesParser('BASE64', { minLength: 134_217_728, maxLength: 134_217_728 }),
+      'TWFu',
+      'MIN_LENGTH',
+      3,
+    );
+    judged(bytesParser('BASE64', { length: 134_217_728 }), 'TWFu', 'LENGTH', 3);
+    expect(bytesParser('BASE64', { length: 134_217_728 }).options).toEqual({ length: 134_217_728 });
+    judged(bytesParser('BASE64', { minLength: 16_777_216 }), 'TWFu', 'MIN_LENGTH', 3);
   });
 
   /** A count outside both bounds and not the exact length is refused by the bound. */
@@ -126,18 +130,49 @@ describe('the options of a parser', () => {
     judged(all, 'aabbcc', undefined, 3);
   });
 
-  /** Text not of the encoding is refused as such, though its count breaks an option too. */
-  it('the text is judged before its count', () => {
-    const one = bytesParser('BASE64', { length: 1 });
-    expect(outcome(() => one.parse('TW$='))).toBe('CHARACTER 2');
-    expect(outcome(() => one.parse('TQ==TWFu'))).toBe('TRAILING 4');
-    expect(outcome(() => one.parse('TWFuT'))).toBe('LENGTH');
-    expect(outcome(() => one.parse('TWFu===='))).toBe('PADDING 4');
-    expect(outcome(() => bytesParser('BASE32', { length: 9 }).parse('MZXW6Y=='))).toBe('PADDING 6');
-    expect(outcome(() => bytesParser('BASE32', { length: 9 }).parse('mzxw6ytb'))).toBe(
-      'CHARACTER 0',
-    );
-    expect(outcome(() => bytesParser('BASE16', { length: 9 }).parse('zz'))).toBe('CHARACTER 0');
+  /**
+   * Text not of the encoding holds the octets its size and its padding give, and is refused for
+   * them where an option does, and for what is wrong with it where none does.
+   */
+  it('the count is judged before the text', () => {
+    for (const [encoding, text, count, reason] of [
+      ['BASE64', 'TW$=', 2, 'CHARACTER 2'],
+      ['BASE64', 'TQ==TWFu', 6, 'TRAILING 4'],
+      ['BASE64', 'TWFuT', 3, 'LENGTH'],
+      ['BASE64', 'TWFu====', 4, 'PADDING 4'],
+      ['BASE64', '====', 1, 'PADDING 0'],
+      ['BASE64', '=', 0, 'LENGTH'],
+      ['BASE32', 'MZXW6Y==', 3, 'PADDING 6'],
+      ['BASE32', 'mzxw6ytb', 5, 'CHARACTER 0'],
+      ['BASE32', '========', 1, 'PADDING 0'],
+      ['BASE32', '=======', 0, 'LENGTH'],
+      ['BASE16', 'zz', 1, 'CHARACTER 0'],
+      ['BASE16', 'ab==', 2, 'CHARACTER 2'],
+      // A character beyond ASCII counts its bytes of UTF-8, and a lone surrogate three.
+      ['BASE16', '\u007f\u007f', 1, 'CHARACTER 0'],
+      ['BASE16', '\u0080\u0080', 2, 'CHARACTER 0'],
+      ['BASE16', '\u07ff\u07ff', 2, 'CHARACTER 0'],
+      ['BASE16', '\u0800\u0800', 3, 'CHARACTER 0'],
+      ['BASE16', '\uffff\uffff', 3, 'CHARACTER 0'],
+      ['BASE16', '\u{10000}\u{10000}', 4, 'CHARACTER 0'],
+      ['BASE16', '\u{10ffff}a', 2, 'CHARACTER 0'],
+      ['BASE16', '\ud800\ud800', 3, 'CHARACTER 0'],
+      ['BASE16', 'a\udfff', 2, 'CHARACTER 1'],
+    ] as const) {
+      const said = `${encoding} ${JSON.stringify(text)}`;
+      for (const options of [{ length: count }, { minLength: count, maxLength: count }] as const) {
+        const parser = bytesParser(encoding, options);
+        expect(
+          outcome(() => parser.parse(text)),
+          said,
+        ).toBe(reason);
+      }
+      judged(bytesParser(encoding, { length: count + 1 }), text, 'LENGTH', count);
+      judged(bytesParser(encoding, { minLength: count + 1 }), text, 'MIN_LENGTH', count);
+      if (count > 0) {
+        judged(bytesParser(encoding, { maxLength: count - 1 }), text, 'MAX_LENGTH', count);
+      }
+    }
   });
 
   it('a refusal is a RangeError that carries the count and names the option', () => {
@@ -194,8 +229,12 @@ describe('the options of a parser', () => {
     }
   });
 
-  it('violation judges the length of an array, and nothing in it', () => {
+  it('violation judges the length of an array, and nothing in it, which it leaves as it is', () => {
     const all = bytesParser('BASE64', { minLength: 2, maxLength: 4, length: 3 });
+    const octets = Uint8Array.of(1, 2, 3, 4, 5);
+    expect(all.violation(octets)).toBe('MAX_LENGTH');
+    expect(all.violation(octets.subarray(1, 4))).toBeUndefined();
+    expect(octets).toEqual(Uint8Array.of(1, 2, 3, 4, 5));
     expect(all.violation(new Uint8Array(1))).toBe('MIN_LENGTH');
     expect(all.violation(new Uint8Array(2))).toBe('LENGTH');
     expect(all.violation(new Uint8Array(3))).toBeUndefined();
@@ -253,10 +292,10 @@ describe('the parser itself', () => {
     expect(parser.encoding).toBe('BASE32');
   });
 
-  it('holds only the options that were set', () => {
+  it('holds only the options that were set, and the most it admits by default', () => {
     expect(Object.keys(bytesParser('BASE16', { maxLength: 4 }).options)).toEqual(['maxLength']);
     const unset = { length: undefined } as unknown as BytesParserOptions;
-    expect(Object.keys(bytesParser('BASE16', unset).options)).toEqual([]);
+    expect(bytesParser('BASE16', unset).options).toEqual(bytesParser('BASE16').options);
     const more = { length: 2, encoding: 'BASE64' } as BytesParserOptions;
     expect(bytesParser('BASE16', more).options).toEqual({ length: 2 });
   });
@@ -296,6 +335,27 @@ describe('options that admit no number of octets', () => {
       'maxLength is -1, and no number of octets is negative',
     ],
     [{ length: -1 }, 'OUT_OF_RANGE length', 'length is -1, and no number of octets is negative'],
+    [
+      { minLength: 134_217_729 },
+      'OUT_OF_RANGE minLength',
+      'minLength is 134217729, and a parser admits at most 134217728 octets',
+    ],
+    [
+      { maxLength: 134_217_729 },
+      'OUT_OF_RANGE maxLength',
+      'maxLength is 134217729, and a parser admits at most 134217728 octets',
+    ],
+    [
+      { length: 2 ** 63 },
+      'OUT_OF_RANGE length',
+      'length is 9223372036854776000, and a parser admits at most 134217728 octets',
+    ],
+    // The default is the most where none is given.
+    [
+      { minLength: 16_777_217 },
+      'CONFLICT minLength maxLength',
+      'minLength 16777217 is above maxLength 16777216, so the parser would admit nothing',
+    ],
     [
       { minLength: 3, maxLength: 2 },
       'CONFLICT minLength maxLength',
@@ -364,6 +424,9 @@ describe('options that admit no number of octets', () => {
     expect(bytesOptionViolations({})).toEqual([]);
     expect(bytesOptionViolations({ minLength: 2, maxLength: 2, length: 2 })).toEqual([]);
     expect(bytesOptionViolations({ minLength: 0, maxLength: 0, length: 0 })).toEqual([]);
+    expect(bytesOptionViolations({ minLength: 16_777_216 })).toEqual([]);
+    expect(bytesOptionViolations({ minLength: 2 ** 25, maxLength: 2 ** 25 })).toEqual([]);
+    expect(bytesOptionViolations({ minLength: 2 ** 25, length: 2 ** 25 })).toEqual([]);
   });
 
   /**
@@ -439,7 +502,17 @@ describe('options that admit no number of octets', () => {
     expect(refused).toBeGreaterThan(2_000);
   });
 
-  const notOptions: readonly unknown[] = [null, 32, 'length', true];
+  // An array and a view of octets each have a `length`, which is not one given.
+  const notOptions: readonly unknown[] = [
+    null,
+    32,
+    'length',
+    true,
+    [],
+    [1, 2],
+    new Uint8Array(2),
+    new DataView(new ArrayBuffer(2)),
+  ];
 
   it.each(notOptions)('options that are %j are refused with a TypeError', (value) => {
     const refused = new TypeError('options must be an object');

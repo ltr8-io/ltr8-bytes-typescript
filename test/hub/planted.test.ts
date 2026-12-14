@@ -96,6 +96,10 @@ if ('missing' in where) {
   }
 } else {
   const source = where.directory;
+  /** The cases of the suite itself that hold a lone surrogate, which a port may lack. */
+  const marked = runSuite(source, BYTES_FORMATS, judgeBytes, {
+    [LONE_SURROGATES]: 'planted',
+  }).skipped;
 
   describe('faults planted in a copy of a suite', () => {
     it('the copy, unchanged, holds as the suite does', () => {
@@ -269,8 +273,8 @@ if ('missing' in where) {
         [LONE_SURROGATES]: 'planted',
       });
       expect(lacking.failures).toEqual([]);
-      expect(lacking.skipped).toBe(1);
-      expect(lacking.run).toBe(whole.run - 1);
+      expect(lacking.skipped).toBe(marked + 1);
+      expect(lacking.run).toBe(whole.run - marked - 1);
       expect(lacking.idle).toEqual([]);
 
       const idle = runSuite(directory, BYTES_FORMATS, judgeBytes, {
@@ -278,7 +282,7 @@ if ('missing' in where) {
         [OCTETS]: 'planted, and the suite holds no octets',
       });
       expect(idle.idle).toEqual([OCTETS]);
-      expect(idle.skipped).toBe(1);
+      expect(idle.skipped).toBe(marked + 1);
     });
 
     it('a text of a lone surrogate within an accepted value marks the case', () => {
@@ -296,7 +300,7 @@ if ('missing' in where) {
         [LONE_SURROGATES]: 'planted',
       });
       expect(lacking.failures).toEqual([]);
-      expect(lacking.skipped).toBe(1);
+      expect(lacking.skipped).toBe(marked + 1);
     });
 
     it('a README stating no version, or one this reader does not read, refuses the suite', () => {
