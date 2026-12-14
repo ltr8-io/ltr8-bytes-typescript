@@ -62,13 +62,13 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 
 CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line.
 
-`test/hub/` asks the library every case of the hub's conformance suite, through every entry point it
-gives the case's format; `test/hub/suite.ts` reads a suite to the contract in its `README.md`, and
-is the same file in every TypeScript port whose hub holds stated cases. It finds the hub where
-`LTR8_HUB_BYTES` names a checkout, or in the directory `LTR8_HUBS` names, or in
-`.references/hubs/`, or beside this repository. **A hub that is not found reads green**: its cases
-skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it. The commit is pinned in
-`scripts/fetch-references.sh`, and moving it is a change like any other.
+`test/hub/` asks the library every case of the hub's conformance suite but those of octets, which it
+skips, through every entry point it gives the case's format; `test/hub/suite.ts` reads a suite to
+the contract in its `README.md`, and is the same file in every TypeScript port whose hub holds
+stated cases. It finds the hub where `LTR8_HUB_BYTES` names a checkout, or in the directory
+`LTR8_HUBS` names, or in `.references/hubs/`, or beside this repository. **A hub that is not found
+reads green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set
+it. The commit is pinned in `scripts/fetch-references.sh`, and moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
