@@ -174,8 +174,8 @@ publisher fails its last step with E401.
 - Functions over plain data.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue.
-- `src/index.ts` is the whole surface, an explicit list, and the one place a comment says what:
-  what a caller may pass and what comes back.
+- `src/index.ts` is the whole surface, an explicit list. Its comment, and that of each exported
+  declaration, says what: what a caller may pass and what comes back.
 - A behaviour is pinned by a test that asserts results exactly, and a fix's test is shown to fail
   without the fix.
 - No literal control, BOM, NEL, LS or PS character and no lone surrogate in source or tests:
@@ -191,8 +191,8 @@ Each is easy to break silently; the test that holds it is named.
 
 - The runtime exports are exactly those `surface.test.ts` lists, in the ES module and in the
   CommonJS build alike (`surface.test.ts`, `scripts/smoke.sh`).
-- **The length is judged first, in code points, before any character** (`reason.test.ts`,
-  `equivalence.test.ts`).
+- **The text's length is judged before any character of it**, in code points, and only after the
+  number of octets it would give (`reason.test.ts`, `equivalence.test.ts`).
 - **A refusal's reason and index are the contract.** An index is in UTF-16 units of the text given,
   and a refusal that names no position has no `index` field at all (`reason.test.ts`,
   `refusal.test.ts`).
@@ -205,8 +205,9 @@ Each is easy to break silently; the test that holds it is named.
 - **Non-canonical trailing bits are read, and written as zero** (`text.test.ts`).
 - **The arrays are the caller's**: each read returns a new one, and none given is kept or changed
   (`text.test.ts`).
-- **The number of octets is judged after the text and before anything is decoded**, in the order
-  minimum, maximum, exact length: a text refused for its number makes no array (`parser.test.ts`).
+- **The number of octets is judged before the text is read**, from its size and its padding, in the
+  order minimum, maximum, exact length: a text refused for its number makes no array, whatever it
+  holds. At most 16 MiB are read by default (`parser.test.ts`, `length.test.ts`).
 - **Options that admit no number of octets make no parser**, and every violation is reported, in
   the order they are judged (`parser.test.ts`).
 - **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
