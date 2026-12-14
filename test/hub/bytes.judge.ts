@@ -15,12 +15,18 @@ import {
 import {
   base16,
   codePointIndex,
+  type Declarations,
   describeThrown,
   type Format,
   type HubCase,
   judgeRead,
   outcomeOf,
 } from './suite.js';
+
+/** The capabilities this port lacks, as the hub's `docs/differences.md` states them. */
+export const LACKS: Declarations = {
+  octets: 'every read takes a string, and none takes octets',
+};
 
 /**
  * The judge of ltr8-bytes' stated cases: each is asked of every entry point of `src/`, the

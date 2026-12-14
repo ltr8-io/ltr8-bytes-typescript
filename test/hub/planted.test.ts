@@ -4,13 +4,12 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { BYTES_FORMATS, judgeBytes } from './bytes.judge.js';
+import { BYTES_FORMATS, judgeBytes, LACKS } from './bytes.judge.js';
 import {
   fileText,
   hubCases,
   type Json,
   LONE_SURROGATES_CAPABILITY as LONE_SURROGATES,
-  OCTETS_CAPABILITY as OCTETS,
   REQUIRE,
   runSuite,
 } from './suite.js';
@@ -31,6 +30,9 @@ interface RawFile {
   readonly about: string;
   readonly cases: readonly RawCase[];
 }
+
+/** A capability that no case of the suite marks. */
+const UNMARKED = 'no_such_capability';
 
 const where = hubCases('ltr8-bytes');
 const directories: string[] = [];
@@ -96,14 +98,17 @@ if ('missing' in where) {
   }
 } else {
   const source = where.directory;
-  /** The cases of the suite itself that hold a lone surrogate, which a port may lack. */
+  /** The cases of the suite itself that this port is not asked. */
+  const unasked = runSuite(source, BYTES_FORMATS, judgeBytes, LACKS).skipped;
+  /** And with them the cases of a lone surrogate, which a port may lack too. */
   const marked = runSuite(source, BYTES_FORMATS, judgeBytes, {
+    ...LACKS,
     [LONE_SURROGATES]: 'planted',
   }).skipped;
 
   describe('faults planted in a copy of a suite', () => {
     it('the copy, unchanged, holds as the suite does', () => {
-      const report = runSuite(copy(source), BYTES_FORMATS, judgeBytes);
+      const report = runSuite(copy(source), BYTES_FORMATS, judgeBytes, LACKS);
       expect(report.failures).toEqual([]);
       expect(report.faults).toEqual([]);
       expect(report.run).toBe(report.passed);
@@ -145,7 +150,7 @@ if ('missing' in where) {
           (c) => ({ ...c, written: `${text(c.written)}=` }),
         ),
       ];
-      const report = runSuite(directory, BYTES_FORMATS, judgeBytes);
+      const report = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
       expect(report.failures.map((f) => f.id).sort()).toEqual([...planted].sort());
       expect(report.faults).toEqual([]);
       expect(report.passed).toBe(report.run - 4);
@@ -170,7 +175,7 @@ if ('missing' in where) {
         return text.replace(`${first},\n`, `${first},\n${first},\n`);
       });
       rewrite('sampled', (text) => text.replace('"about": "', '"about": "é'));
-      const report = runSuite(directory, BYTES_FORMATS, judgeBytes);
+      const report = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
       expect(report.faults.map((f) => f.file).sort()).toEqual([
         'alphabets.json',
         'lengths.json',
@@ -223,8 +228,8 @@ if ('missing' in where) {
         lines[1] = breach(before);
         expect(lines[1], String(says)).not.toBe(before);
         writeFileSync(path, lines.join('\n'));
-        const whole = runSuite(source, BYTES_FORMATS, judgeBytes);
-        const report = runSuite(directory, BYTES_FORMATS, judgeBytes);
+        const whole = runSuite(source, BYTES_FORMATS, judgeBytes, LACKS);
+        const report = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
         expect(
           report.faults.map((f) => f.file),
           String(says),
@@ -250,7 +255,7 @@ if ('missing' in where) {
           (c) => refusal(c) !== undefined,
           (c) => ({ ...c, refused }),
         );
-        const report = runSuite(directory, BYTES_FORMATS, judgeBytes);
+        const report = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
         expect(report.faults.map((f) => f.file)).toEqual(['alphabets.json']);
       }
     });
@@ -264,24 +269,26 @@ if ('missing' in where) {
         (c) => refusal(c)?.index !== undefined,
         (c) => ({ ...c, input: [0xd800], refused: { reason: 'PADDING', index: 0 } }),
       );
-      const whole = runSuite(directory, BYTES_FORMATS, judgeBytes);
+      const whole = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
       expect(whole.failures.map((f) => f.id)).toEqual([planted]);
-      expect(whole.skipped).toBe(0);
+      expect(whole.skipped).toBe(unasked);
       expect(whole.idle).toEqual([]);
 
       const lacking = runSuite(directory, BYTES_FORMATS, judgeBytes, {
+        ...LACKS,
         [LONE_SURROGATES]: 'planted',
       });
       expect(lacking.failures).toEqual([]);
       expect(lacking.skipped).toBe(marked + 1);
-      expect(lacking.run).toBe(whole.run - marked - 1);
+      expect(lacking.run).toBe(whole.run - (marked - unasked) - 1);
       expect(lacking.idle).toEqual([]);
 
       const idle = runSuite(directory, BYTES_FORMATS, judgeBytes, {
+        ...LACKS,
         [LONE_SURROGATES]: 'planted',
-        [OCTETS]: 'planted, and the suite holds no octets',
+        [UNMARKED]: 'planted, and no case marks it',
       });
-      expect(idle.idle).toEqual([OCTETS]);
+      expect(idle.idle).toEqual([UNMARKED]);
       expect(idle.skipped).toBe(marked + 1);
     });
 
@@ -293,10 +300,11 @@ if ('missing' in where) {
         (c) => text(c.accepted).length > 0,
         (c) => ({ ...c, accepted: [0x61, 0xd800] }),
       );
-      const whole = runSuite(directory, BYTES_FORMATS, judgeBytes);
+      const whole = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
       expect(whole.faults).toEqual([]);
       expect(whole.failures.map((f) => f.id)).toEqual([planted]);
       const lacking = runSuite(directory, BYTES_FORMATS, judgeBytes, {
+        ...LACKS,
         [LONE_SURROGATES]: 'planted',
       });
       expect(lacking.failures).toEqual([]);
@@ -313,7 +321,7 @@ if ('missing' in where) {
       ] as const) {
         const directory = copy(source);
         writeFileSync(join(directory, 'README.md'), readme.replace(line, planted));
-        const report = runSuite(directory, BYTES_FORMATS, judgeBytes);
+        const report = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
         expect(report.faults.map((f) => `${f.file}: ${f.fault}`)).toEqual([
           `README.md: ${fault}, and this reader reads version 2`,
         ]);
@@ -322,21 +330,21 @@ if ('missing' in where) {
       }
       const directory = copy(source);
       rmSync(join(directory, 'README.md'));
-      expect(runSuite(directory, BYTES_FORMATS, judgeBytes).faults.map((f) => f.fault)).toEqual([
-        'there is none, and this reader reads version 2',
-      ]);
+      expect(
+        runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS).faults.map((f) => f.fault),
+      ).toEqual(['there is none, and this reader reads version 2']);
     });
 
     it('a directory of no file, and one named as a file that is none, are faults', () => {
       const empty = mkdtempSync(join(tmpdir(), 'ltr8-bytes-planted-'));
       directories.push(empty);
       cpSync(join(source, 'README.md'), join(empty, 'README.md'));
-      expect(runSuite(empty, BYTES_FORMATS, judgeBytes).faults.map((f) => f.fault)).toEqual([
+      expect(runSuite(empty, BYTES_FORMATS, judgeBytes, LACKS).faults.map((f) => f.fault)).toEqual([
         'the suite holds no .json file',
       ]);
       const directory = copy(source);
       cpSync(source, join(directory, 'nested.json'), { recursive: true });
-      const report = runSuite(directory, BYTES_FORMATS, judgeBytes);
+      const report = runSuite(directory, BYTES_FORMATS, judgeBytes, LACKS);
       expect(report.faults.map((f) => f.file)).toEqual(['nested.json']);
       expect(report.failures).toEqual([]);
     });
