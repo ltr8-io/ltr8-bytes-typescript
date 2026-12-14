@@ -213,6 +213,6 @@ Each is easy to break silently; the test that holds it is named.
 - **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
   format characters, line separators and lone surrogates escaped (`quoting.test.ts`).
 - **Every case of the hub's suite runs and passes, skipping none** (`test/hub/bytes.test.ts`), and
-  the reader of the suite reports a planted fault (`test/hub/planted.test.ts`). A failing case is a
-  defect of the library or of the case, and either is an issue at the hub: neither the reader nor
-  the case is bent to pass.
+  the reader of the suite reports a planted fault (`test/hub/planted.test.ts`). The first asserts
+  how many cases there are. A failing case is a defect of the library or of the case, and either is
+  an issue at the hub: neither the reader nor the case is bent to pass.
