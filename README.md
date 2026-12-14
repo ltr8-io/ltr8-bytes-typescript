@@ -48,10 +48,33 @@ sha256.refusal('TWFu'); // { constraint: 'LENGTH', count: 3 }
 that admit nothing; `bytesOptionViolations` answers every such fault of them as data. A parser is
 frozen, and each of its functions may be called apart from it.
 
+### How long a text may be
+
+| What is read    | Default             | At most               | Counted in                                     |
+| --------------- | ------------------- | --------------------- | ---------------------------------------------- |
+| Any of the four | 16,777,216 (16 MiB) | 134,217,728 (128 MiB) | octets decoded, and not characters of the text |
+
+The limits are this library's and no standard's. A parser takes a longer text:
+
+```ts
+const parser = bytesParser('BASE64', { maxLength: 64 * 1024 * 1024 });
+parser.parse(text); // of up to 64 MiB of octets
+bytesParser('BASE64', { length: 20 * 1024 * 1024 }); // an exact length needs no maxLength
+```
+
+A text of more octets than the greatest limit is for a decoder of one's own, read a piece at a time.
+
+The number of octets is known from the size of the text and its padding, so a text past the limit is
+refused before any of it is read, and may be of the encoding or not. It is refused for the constraint
+`MAX_LENGTH`: a `BytesConstraintError`, whose message says
+`16777217 octets are more than maxLength 16777216`. A refusal tells it from a malformed text:
+`'constraint' in refusal`. Only a read is limited: `bytesText` writes any number of octets.
+
 ## What it reads, and what it refuses
 
 Each encoding reads its alphabet and nothing else: no space, no line break, no character of
-another alphabet. The length of the text, in code points, is judged before any character.
+another alphabet. The number of octets is judged first, then the length of the text, in code points,
+and then its characters.
 
 | Encoding    | Alphabet             | Padding                                                 | Case                                       |
 | ----------- | -------------------- | ------------------------------------------------------- | ------------------------------------------ |
@@ -73,8 +96,8 @@ names a position, an `index` in UTF-16 units, as `String.prototype.at` takes it:
 | `PADDING`   | padding that cannot end the text                          | its first `=`, in its quantum |
 | `TRAILING`  | a character after the padding, in base64 and base64url    | the first character after it  |
 
-A text of the encoding that a parser's options refuse is a `BytesConstraintError`, a `RangeError`,
-with the `constraint` and the `count` of octets. `bytesRefusal`, and a parser's `refusal`, answer
+A text whose number of octets is refused is a `BytesConstraintError`, a `RangeError`, with the
+`constraint` and the `count` of octets. `bytesRefusal`, and a parser's `refusal`, answer
 the same as frozen data and make no error; `tryParseBytes` and `isValidBytes` throw nothing,
 whatever they are given.
 
@@ -82,7 +105,8 @@ whatever they are given.
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
 - No dependencies.
-- ESM and CommonJS builds, with type declarations for each.
+- ESM and CommonJS builds, with type declarations for each. A read returns `Uint8Array<ArrayBuffer>`,
+  which the declarations need TypeScript 5.7 or later for.
 
 ## Building
 

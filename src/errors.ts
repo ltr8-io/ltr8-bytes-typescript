@@ -24,7 +24,8 @@ import { codePoints, LABEL, QUANTUM, type BytesEncoding } from './rfc4648.js';
 export type BytesSyntaxReason = 'LENGTH' | 'CHARACTER' | 'PADDING' | 'TRAILING';
 
 /**
- * The option of a parser that refused a number of octets, in the order a parser judges them:
+ * The option of a parser that refused a number of octets, in the order a parser judges them, each
+ * before a character of the text is read:
  *
  * - `MIN_LENGTH`: fewer octets than `minLength`.
  * - `MAX_LENGTH`: more octets than `maxLength`.
@@ -33,7 +34,7 @@ export type BytesSyntaxReason = 'LENGTH' | 'CHARACTER' | 'PADDING' | 'TRAILING';
 export type BytesConstraint = 'MIN_LENGTH' | 'MAX_LENGTH' | 'LENGTH';
 
 /**
- * Why and where a text is not of its encoding, as data: what `bytesRefusal` answers and a
+ * Why and where a text is not of its encoding, as data: what a refusal function answers and a
  * {@link BytesSyntaxError} states.
  */
 export interface BytesSyntaxRefusal {
@@ -47,19 +48,23 @@ export interface BytesSyntaxRefusal {
 }
 
 /**
- * The option of a parser that refused the octets a text holds, as data: what a
- * {@link BytesConstraintError} states.
+ * The option of a parser that refused a text for the octets it holds, as data: what a
+ * {@link BytesConstraintError} states. The text may be of the encoding or not.
  */
 export interface BytesConstraintRefusal {
   /** The option that refused the octets. */
   readonly constraint: BytesConstraint;
-  /** The number of octets the text holds. */
+  /**
+   * The number of octets the text holds by its size and its padding: the number a text of the
+   * encoding is read to.
+   */
   readonly count: number;
 }
 
 /**
- * Why a parser refused a text, as data: `'reason' in refusal` where the text is not of the
- * encoding, `'constraint' in refusal` where it is and an option refused its octets.
+ * Why a text was refused, as data: `'constraint' in refusal` where an option refused the number of
+ * octets it holds, `'reason' in refusal` where the text is of a number admitted and is not of the
+ * encoding.
  */
 export type BytesRefusal = BytesSyntaxRefusal | BytesConstraintRefusal;
 
@@ -68,7 +73,7 @@ export type BytesRefusal = BytesSyntaxRefusal | BytesConstraintRefusal;
  * what was wrong and where, and are the same in every port of this library. The message is for
  * reading and may change: it quotes the text as every `ltr8-*` library does,
  * its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break, forge or reorder a line of a log.
+ * surrogate, `"` and `\`, so that no text can break or forge a line of a log.
  */
 export class BytesSyntaxError extends SyntaxError {
   override readonly name = 'BytesSyntaxError';
@@ -99,13 +104,13 @@ export class BytesSyntaxError extends SyntaxError {
 }
 
 /**
- * Thrown by a parser's `parse` when the text is of its encoding and the parser's options refuse
- * the number of octets it holds: a different class from {@link BytesSyntaxError}, so that text
+ * Thrown by a raising read when an option refuses the number of octets the text holds, `maxLength`
+ * at its default where none is given: a different class from {@link BytesSyntaxError}, so that text
  * not of the encoding and octets of the wrong number are told apart. {@link constraint} names
  * the option and {@link count} is the number refused; the message is for reading and may change.
  *
- * The octets are not carried: the count is known from the text's length and padding, so a
- * refusal decodes none.
+ * The text may be of the encoding or not: the count is known from its size and its padding, and none
+ * of it was read.
  */
 export class BytesConstraintError extends RangeError {
   override readonly name = 'BytesConstraintError';
@@ -113,7 +118,7 @@ export class BytesConstraintError extends RangeError {
   /** The option that refused the octets. */
   readonly constraint: BytesConstraint;
 
-  /** The number of octets the text holds. */
+  /** The number of octets the text holds by its size and its padding. */
   readonly count: number;
 
   constructor(constraint: BytesConstraint, count: number, limit: number) {

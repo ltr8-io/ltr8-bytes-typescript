@@ -36,6 +36,8 @@ const REFUSALS: readonly (readonly [
   ['BASE64', 'TW\u00e9=', 'CHARACTER', 2],
   ['BASE64', 'TW\u{1f600}A', 'CHARACTER', 2],
   ['BASE64', 'TWE=$$$$', 'TRAILING', 4],
+  // A character of two units before the index, which is a unit more than it is in code points.
+  ['BASE32', '\u{1f600}AAAAA==', 'PADDING', 7],
   ['BASE64', '====', 'PADDING', 0],
   ['BASE64', 'TWFu====', 'PADDING', 4],
   ['BASE64', 'T===', 'PADDING', 1],
