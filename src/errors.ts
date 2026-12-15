@@ -1,5 +1,5 @@
-import { quote } from './quoting.js';
-import { codePoints, LABEL, QUANTUM, type BytesEncoding } from './rfc4648.js';
+import { codePointLength } from '@ltr8/unicode-units';
+import { LABEL, QUANTUM, type BytesEncoding } from './rfc4648.js';
 
 /**
  * What was wrong with a text refused as an encoding of octets, with the index each reports:
@@ -60,8 +60,8 @@ export interface BytesConstraintRefusal {
   /** The option that refused the octets. */
   readonly constraint: BytesConstraint;
   /**
-   * The number of octets the text holds by its size and its padding: the number a text of the
-   * encoding is read to.
+   * The number of octets the text holds by its size in code points and its padding: the number a
+   * text of the encoding is read to.
    */
   readonly count: number;
 }
@@ -76,9 +76,9 @@ export type BytesRefusal = BytesSyntaxRefusal | BytesConstraintRefusal;
 /**
  * Thrown when text is not of the encoding it is read in. {@link reason} and {@link index} say
  * what was wrong and where, and are the same in every port of this library. The message is for
- * reading and may change: it quotes the text as every `ltr8-*` library does,
- * its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break or forge a line of a log.
+ * reading and may change: it states the encoding, the reason, the index and a count, and nothing
+ * of the text. A base encoding often carries a key or a token, so a message quotes no character
+ * of it, and is safe to log whatever the text holds.
  */
 export class BytesSyntaxError extends SyntaxError {
   override readonly name = 'BytesSyntaxError';
@@ -114,8 +114,8 @@ export class BytesSyntaxError extends SyntaxError {
  * not of the encoding and octets of the wrong number are told apart. {@link constraint} names
  * the option and {@link count} is the number refused; the message is for reading and may change.
  *
- * The text may be of the encoding or not: the count is known from its size and its padding, and none
- * of it was read.
+ * The text may be of the encoding or not: the count is known from its size in code points and its
+ * padding, and none of it was read.
  */
 export class BytesConstraintError extends RangeError {
   override readonly name = 'BytesConstraintError';
@@ -123,7 +123,7 @@ export class BytesConstraintError extends RangeError {
   /** The option that refused the octets. */
   readonly constraint: BytesConstraint;
 
-  /** The number of octets the text holds by its size and its padding. */
+  /** The number of octets the text holds by its size in code points and its padding. */
   readonly count: number;
 
   constructor(constraint: BytesConstraint, count: number, limit: number) {
@@ -140,16 +140,15 @@ function syntaxMessage(
   text: string,
 ): string {
   const label = LABEL[encoding];
-  const quoted = ` in ${quote(text)}`;
   switch (reason) {
     case 'LENGTH':
-      return `expected ${label} in a multiple of ${String(QUANTUM[encoding])} characters, found ${String(codePoints(text))}${quoted}`;
+      return `expected ${label} in a multiple of ${String(QUANTUM[encoding])} characters, found ${String(codePointLength(text))}`;
     case 'CHARACTER':
-      return `expected a ${label} character at index ${String(index)}${quoted}`;
+      return `expected a ${label} character at index ${String(index)}`;
     case 'PADDING':
-      return `padding that cannot end ${label} at index ${String(index)}${quoted}`;
+      return `padding that cannot end ${label} at index ${String(index)}`;
     case 'TRAILING':
-      return `expected the end of the ${label} after its padding, found more at index ${String(index)}${quoted}`;
+      return `expected the end of the ${label} after its padding, found more at index ${String(index)}`;
   }
 }
 

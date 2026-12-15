@@ -148,16 +148,29 @@ describe('the options of a parser', () => {
       ['BASE32', '=======', 0, 'LENGTH'],
       ['BASE16', 'zz', 1, 'CHARACTER 0'],
       ['BASE16', 'ab==', 2, 'CHARACTER 2'],
-      // A character beyond ASCII counts its bytes of UTF-8, and a lone surrogate three.
+      // The size is in code points: a character beyond ASCII counts one whatever its UTF-8, a
+      // supplementary character one of its two units, and a lone surrogate one.
       ['BASE16', '\u007f\u007f', 1, 'CHARACTER 0'],
-      ['BASE16', '\u0080\u0080', 2, 'CHARACTER 0'],
-      ['BASE16', '\u07ff\u07ff', 2, 'CHARACTER 0'],
-      ['BASE16', '\u0800\u0800', 3, 'CHARACTER 0'],
-      ['BASE16', '\uffff\uffff', 3, 'CHARACTER 0'],
-      ['BASE16', '\u{10000}\u{10000}', 4, 'CHARACTER 0'],
-      ['BASE16', '\u{10ffff}a', 2, 'CHARACTER 0'],
-      ['BASE16', '\ud800\ud800', 3, 'CHARACTER 0'],
-      ['BASE16', 'a\udfff', 2, 'CHARACTER 1'],
+      ['BASE16', '\u0080\u0080', 1, 'CHARACTER 0'],
+      ['BASE16', '\u07ff\u07ff', 1, 'CHARACTER 0'],
+      ['BASE16', '\u0800\u0800', 1, 'CHARACTER 0'],
+      ['BASE16', '\uffff\uffff', 1, 'CHARACTER 0'],
+      ['BASE16', '\u{10000}\u{10000}', 1, 'CHARACTER 0'],
+      ['BASE16', '\u{10ffff}a', 1, 'CHARACTER 0'],
+      ['BASE16', '\ud800\ud800', 1, 'CHARACTER 0'],
+      ['BASE16', 'a\udfff', 1, 'CHARACTER 1'],
+      ['BASE16', '\udbff\udbff\udbff\udbff', 2, 'CHARACTER 0'],
+      ['BASE16', '\u0800\u0800\u0800\u0800\u0800\u0800', 3, 'CHARACTER 0'],
+      ['BASE64', 'TW\u00e9=', 2, 'CHARACTER 2'],
+      ['BASE64', '\u{1f600}\u{1f600}\u{1f600}\u{1f600}', 3, 'CHARACTER 0'],
+      ['BASE64URL', 'TWF\uffff', 3, 'CHARACTER 3'],
+      [
+        'BASE32',
+        '\u{10000}\u{10000}\u{10000}\u{10000}\u{10000}\u{10000}\u{10000}\u{10000}',
+        5,
+        'CHARACTER 0',
+      ],
+      ['BASE32', 'MZXW6\u0800\u0800\u0800', 5, 'CHARACTER 5'],
     ] as const) {
       const said = `${encoding} ${JSON.stringify(text)}`;
       for (const options of [{ length: count }, { minLength: count, maxLength: count }] as const) {

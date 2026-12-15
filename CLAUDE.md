@@ -2,8 +2,8 @@
 
 A TypeScript library for the base encodings of RFC 4648: base64, base64url, base32 and base16.
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and
-on nothing outside the family. It has none, and `scripts/smoke.sh` checks that the archive
-installs nothing but itself; that check changes with the first family dependency.
+on nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a text in code
+points, and `scripts/smoke.sh` checks that the archive installs nothing but itself and that.
 
 `README.md` is the account a consumer reads.
 
@@ -205,13 +205,15 @@ Each is easy to break silently; the test that holds it is named.
 - **Non-canonical trailing bits are read, and written as zero** (`text.test.ts`).
 - **The arrays are the caller's**: each read returns a new one, and none given is kept or changed
   (`text.test.ts`).
-- **The number of octets is judged before the text is read**, from its size and its padding, in the
-  order minimum, maximum, exact length: a text refused for its number makes no array, whatever it
-  holds. At most 16 MiB are read by default (`parser.test.ts`, `length.test.ts`).
+- **The number of octets is judged before the text is read**, from its size in code points and its
+  padding, in the order minimum, maximum, exact length: a text refused for its number makes no
+  array, whatever it holds. At most 16 MiB are read by default (`parser.test.ts`,
+  `length.test.ts`).
 - **Options that admit no number of octets make no parser**, and every violation is reported, in
   the order they are judged (`parser.test.ts`).
-- **What a message quotes of a refused text is safe to log**: at most 40 code points, with controls,
-  format characters, line separators and lone surrogates escaped (`quoting.test.ts`).
+- **A message quotes nothing of a refused text**, which may be a key or a token: it states the
+  encoding, the reason, the index and a count, and is safe to log whatever the text holds
+  (`no-quotation.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, but those of octets that are no UTF-8**, which
   are skipped (`test/hub/bytes.test.ts`), and the reader of the suite reports a planted fault
   (`test/hub/planted.test.ts`). Every read takes a `string`, so the port declares that it lacks the

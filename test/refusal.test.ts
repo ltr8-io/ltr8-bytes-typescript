@@ -116,6 +116,23 @@ describe("a parser's refusal", () => {
     expect(parser.refusal('0g00')).toEqual({ reason: 'CHARACTER', index: 1 });
   });
 
+  // Six characters of three bytes of UTF-8 each are three octets by their code points, not nine.
+  it('counts the size of a text beyond ASCII in code points, not bytes of UTF-8', () => {
+    const text = '\u0800'.repeat(6);
+    expect(bytesParser('BASE16', { maxLength: 3 }).refusal(text)).toEqual({
+      reason: 'CHARACTER',
+      index: 0,
+    });
+    expect(bytesParser('BASE16', { maxLength: 2 }).refusal(text)).toEqual({
+      constraint: 'MAX_LENGTH',
+      count: 3,
+    });
+    expect(bytesParser('BASE16', { length: 1 }).refusal('\u{10000}\ud800')).toEqual({
+      reason: 'CHARACTER',
+      index: 0,
+    });
+  });
+
   it('throws a TypeError for what is no text', () => {
     expect(() => bytesParser('BASE64').refusal(null as unknown as string)).toThrow(TypeError);
   });

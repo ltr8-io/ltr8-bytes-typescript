@@ -5,7 +5,8 @@ import {
   type BytesConstraint,
   type BytesRefusal,
 } from './errors.js';
-import { count, LABEL, octetsOfSize, scan, utf8Size, type BytesEncoding } from './rfc4648.js';
+import { codePointLength } from '@ltr8/unicode-units';
+import { count, LABEL, octetsOfSize, scan, type BytesEncoding } from './rfc4648.js';
 
 /** The `maxLength` of a parser that is given neither it nor `length`: 16 MiB. */
 const USUAL_LENGTH = 16_777_216;
@@ -18,8 +19,8 @@ const MOST_LENGTH = 134_217_728;
  * and that and the default of `maxLength` are the library's own limits and no standard's.
  *
  * The options count octets, never characters: four characters are three octets in base64 and two
- * in base16. A text is judged by the number its size and its padding give, before any of it is
- * read.
+ * in base16. A text is judged by the number its size in code points and its padding give, before
+ * any of it is read.
  */
 export interface BytesParserOptions {
   /** The exact number of octets admitted. It takes no `maxLength` beside it. */
@@ -229,13 +230,13 @@ export function bytesParser(
     }
   };
 
-  // A text of the encoding is ASCII, a byte of UTF-8 to each unit, so its units alone say whether it
-  // is admitted, and the bytes are counted only of a text that is refused.
+  // A text of the encoding is ASCII, a code point to each unit, so its units alone say whether it
+  // is admitted, and the code points are counted only of a text that is refused.
   const admits = (text: string): boolean =>
     judge(octetsOfSize(encoding, text, text.length)) === undefined;
 
   const whyNot = (text: string): BytesRefusal | undefined => {
-    const octets = octetsOfSize(encoding, text, utf8Size(text));
+    const octets = octetsOfSize(encoding, text, codePointLength(text));
     const broken = judge(octets);
     return broken === undefined
       ? scan(encoding, text, undefined)
