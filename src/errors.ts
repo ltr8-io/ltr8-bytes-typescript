@@ -1,4 +1,4 @@
-import { codePointLength, quote } from '@ltr8/unicode-units';
+import { codePointLength } from '@ltr8/unicode-units';
 import { LABEL, QUANTUM, type BytesEncoding } from './rfc4648.js';
 
 /**
@@ -71,10 +71,9 @@ export type BytesRefusal = BytesSyntaxRefusal | BytesConstraintRefusal;
 /**
  * Thrown when text is not of the encoding it is read in. {@link reason} and {@link index} say
  * what was wrong and where, and are the same in every port of this library. The message is for
- * reading and may change: it quotes the text by ltr8-unicode-units' quotation, as every `ltr8-*`
- * library does, its first 40 code points, escaping each control, separator and invisible
- * character, a lone surrogate, `"` and `\` by a frozen set, so that no text can break or forge a
- * line of a log, and holds nothing of the text beyond the quotation.
+ * reading and may change: it states the encoding, the reason, the index and a count, and nothing
+ * of the text. A base encoding often carries a key or a token, so a message quotes no character
+ * of it, and is safe to log whatever the text holds.
  */
 export class BytesSyntaxError extends SyntaxError {
   override readonly name = 'BytesSyntaxError';
@@ -136,16 +135,15 @@ function syntaxMessage(
   text: string,
 ): string {
   const label = LABEL[encoding];
-  const quoted = ` in ${quote(text)}`;
   switch (reason) {
     case 'LENGTH':
-      return `expected ${label} in a multiple of ${String(QUANTUM[encoding])} characters, found ${String(codePointLength(text))}${quoted}`;
+      return `expected ${label} in a multiple of ${String(QUANTUM[encoding])} characters, found ${String(codePointLength(text))}`;
     case 'CHARACTER':
-      return `expected a ${label} character at index ${String(index)}${quoted}`;
+      return `expected a ${label} character at index ${String(index)}`;
     case 'PADDING':
-      return `padding that cannot end ${label} at index ${String(index)}${quoted}`;
+      return `padding that cannot end ${label} at index ${String(index)}`;
     case 'TRAILING':
-      return `expected the end of the ${label} after its padding, found more at index ${String(index)}${quoted}`;
+      return `expected the end of the ${label} after its padding, found more at index ${String(index)}`;
   }
 }
 

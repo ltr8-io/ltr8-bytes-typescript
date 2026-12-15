@@ -104,8 +104,8 @@ whatever they are given.
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
-- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points
-  and quotes a refused one. Nothing outside the family.
+- One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points.
+  Nothing outside the family.
 - ESM and CommonJS builds, with type declarations for each. A read returns `Uint8Array<ArrayBuffer>`,
   which the declarations need TypeScript 5.7 or later for.
 

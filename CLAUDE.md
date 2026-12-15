@@ -3,7 +3,7 @@
 A TypeScript library for the base encodings of RFC 4648: base64, base64url, base32 and base16.
 Its runtime dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and
 on nothing outside the family. It has one, `@ltr8/unicode-units`, which counts a text in code
-points and UTF-8 bytes and quotes a refused one, and `scripts/smoke.sh` checks that the archive
+points, and `scripts/smoke.sh` checks that the archive
 installs nothing but itself and that. Until the units library is published, `package.json` takes
 it by commit, `github:ltr8-io/ltr8-unicode-units-typescript#<sha>`, which a release replaces with
 the published version.
@@ -214,9 +214,9 @@ Each is easy to break silently; the test that holds it is named.
   `length.test.ts`).
 - **Options that admit no number of octets make no parser**, and every violation is reported, in
   the order they are judged (`parser.test.ts`).
-- **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at
-  most 40 code points, escaped by its frozen set, and nothing of the text beyond it
-  (`quoting.test.ts`).
+- **A message quotes nothing of a refused text**, which may be a key or a token: it states the
+  encoding, the reason, the index and a count, and is safe to log whatever the text holds
+  (`no-quotation.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, but those of octets that are no UTF-8**, which
   are skipped (`test/hub/bytes.test.ts`), and the reader of the suite reports a planted fault
   (`test/hub/planted.test.ts`). Every read takes a `string`, so the port declares that it lacks the
