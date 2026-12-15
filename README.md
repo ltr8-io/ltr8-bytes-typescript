@@ -105,6 +105,12 @@ every constraint keeps a default case. `bytesRefusal`, and a parser's `refusal`,
 the same as frozen data and make no error; `tryParseBytes` and `isValidBytes` throw nothing,
 whatever they are given.
 
+A refusal holds nothing of the text, which is often a key or a token, and is safe to log. Its
+message states the encoding, the reason, the index and a count, such as
+`expected a base64 character at index 6`; no field of an error or of a refusal as data holds the
+text or a character of it, and no error has a cause. A caller that shows the text quotes it itself,
+with `quote` of [`@ltr8/unicode-units`](https://www.npmjs.com/package/@ltr8/unicode-units).
+
 ## Requirements
 
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
