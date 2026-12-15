@@ -34,6 +34,7 @@ array returned is new and the caller's, and every array given is read and not ke
 given must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
 context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. The encodings
 are the four strings of `BYTES_ENCODINGS`: `'BASE64'`, `'BASE64URL'`, `'BASE32'` and `'BASE16'`.
+A minor version may add an encoding; a caller that matches every encoding keeps a default case.
 
 A parser admits only some numbers of octets, and judges the number before it decodes anything:
 
@@ -96,8 +97,11 @@ names a position, an `index` in UTF-16 units, as `String.prototype.at` takes it:
 | `PADDING`   | padding that cannot end the text                          | its first `=`, in its quantum |
 | `TRAILING`  | a character after the padding, in base64 and base64url    | the first character after it  |
 
+A minor version may add a reason; a caller that matches every reason keeps a default case.
+
 A text whose number of octets is refused is a `BytesConstraintError`, a `RangeError`, with the
-`constraint` and the `count` of octets. `bytesRefusal`, and a parser's `refusal`, answer
+`constraint` and the `count` of octets. A minor version may add a constraint; a caller that matches
+every constraint keeps a default case. `bytesRefusal`, and a parser's `refusal`, answer
 the same as frozen data and make no error; `tryParseBytes` and `isValidBytes` throw nothing,
 whatever they are given.
 

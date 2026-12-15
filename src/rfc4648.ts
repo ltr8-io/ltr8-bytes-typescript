@@ -18,6 +18,8 @@ import type { BytesSyntaxReason } from './errors.js';
  * beyond ASCII and a character of another alphabet are refused. The bits of a final character
  * beyond the last whole octet are ignored, which the RFC lets a reader do, so `TR==` reads as the
  * one octet `TQ==` names.
+ *
+ * A minor version may add an encoding; a caller that matches every encoding keeps a default case.
  */
 export type BytesEncoding = 'BASE64' | 'BASE64URL' | 'BASE32' | 'BASE16';
 

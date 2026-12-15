@@ -20,6 +20,8 @@ import { codePoints, LABEL, QUANTUM, type BytesEncoding } from './rfc4648.js';
  * A text that breaks two rules is refused for the one its encoding judges first: its length in
  * every encoding, then in base32 the run of padding that ends it, then its characters from the
  * left.
+ *
+ * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
 export type BytesSyntaxReason = 'LENGTH' | 'CHARACTER' | 'PADDING' | 'TRAILING';
 
@@ -30,6 +32,9 @@ export type BytesSyntaxReason = 'LENGTH' | 'CHARACTER' | 'PADDING' | 'TRAILING';
  * - `MIN_LENGTH`: fewer octets than `minLength`.
  * - `MAX_LENGTH`: more octets than `maxLength`.
  * - `LENGTH`: other than `length` octets.
+ *
+ * A minor version may add a constraint;
+ * a caller that matches every constraint keeps a default case.
  */
 export type BytesConstraint = 'MIN_LENGTH' | 'MAX_LENGTH' | 'LENGTH';
 
