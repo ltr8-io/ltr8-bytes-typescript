@@ -125,7 +125,7 @@ const MOST_PADDING: Readonly<Record<BytesEncoding, number>> = Object.freeze({
 });
 
 /**
- * The octets a text of `size` UTF-8 bytes holds by its size and its padding, unread: the whole
+ * The octets a text of `size` code points holds by its size and its padding, unread: the whole
  * octets of as many characters of the alphabet, the `=` that end it left out. Of a text of the
  * encoding it is the number read, and of any other it decides alone what a parser's options admit.
  */

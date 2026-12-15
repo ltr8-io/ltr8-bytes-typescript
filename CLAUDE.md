@@ -208,9 +208,10 @@ Each is easy to break silently; the test that holds it is named.
 - **Non-canonical trailing bits are read, and written as zero** (`text.test.ts`).
 - **The arrays are the caller's**: each read returns a new one, and none given is kept or changed
   (`text.test.ts`).
-- **The number of octets is judged before the text is read**, from its size and its padding, in the
-  order minimum, maximum, exact length: a text refused for its number makes no array, whatever it
-  holds. At most 16 MiB are read by default (`parser.test.ts`, `length.test.ts`).
+- **The number of octets is judged before the text is read**, from its size in code points and its
+  padding, in the order minimum, maximum, exact length: a text refused for its number makes no
+  array, whatever it holds. At most 16 MiB are read by default (`parser.test.ts`,
+  `length.test.ts`).
 - **Options that admit no number of octets make no parser**, and every violation is reported, in
   the order they are judged (`parser.test.ts`).
 - **What a message quotes of a refused text is ltr8-unicode-units' quotation**, safe to log: at

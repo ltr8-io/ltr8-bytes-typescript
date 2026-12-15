@@ -55,8 +55,8 @@ export interface BytesConstraintRefusal {
   /** The option that refused the octets. */
   readonly constraint: BytesConstraint;
   /**
-   * The number of octets the text holds by its size and its padding: the number a text of the
-   * encoding is read to.
+   * The number of octets the text holds by its size in code points and its padding: the number a
+   * text of the encoding is read to.
    */
   readonly count: number;
 }
@@ -110,8 +110,8 @@ export class BytesSyntaxError extends SyntaxError {
  * not of the encoding and octets of the wrong number are told apart. {@link constraint} names
  * the option and {@link count} is the number refused; the message is for reading and may change.
  *
- * The text may be of the encoding or not: the count is known from its size and its padding, and none
- * of it was read.
+ * The text may be of the encoding or not: the count is known from its size in code points and its
+ * padding, and none of it was read.
  */
 export class BytesConstraintError extends RangeError {
   override readonly name = 'BytesConstraintError';
@@ -119,7 +119,7 @@ export class BytesConstraintError extends RangeError {
   /** The option that refused the octets. */
   readonly constraint: BytesConstraint;
 
-  /** The number of octets the text holds by its size and its padding. */
+  /** The number of octets the text holds by its size in code points and its padding. */
   readonly count: number;
 
   constructor(constraint: BytesConstraint, count: number, limit: number) {

@@ -64,9 +64,9 @@ bytesParser('BASE64', { length: 20 * 1024 * 1024 }); // an exact length needs no
 
 A text of more octets than the greatest limit is for a decoder of one's own, read a piece at a time.
 
-The number of octets is known from the size of the text and its padding, so a text past the limit is
-refused before any of it is read, and may be of the encoding or not. It is refused for the constraint
-`MAX_LENGTH`: a `BytesConstraintError`, whose message says
+The number of octets is known from the size of the text, in code points, and its padding, so a text
+past the limit is refused before any of it is read, and may be of the encoding or not. It is refused
+for the constraint `MAX_LENGTH`: a `BytesConstraintError`, whose message says
 `16777217 octets are more than maxLength 16777216`. A refusal tells it from a malformed text:
 `'constraint' in refusal`. Only a read is limited: `bytesText` writes any number of octets.
 
