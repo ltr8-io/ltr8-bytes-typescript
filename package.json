@@ -9,7 +9,7 @@
     "email": "oobles@users.noreply.github.com",
     "url": "https://litterat.io/"
   },
-  "description": "The base encodings of RFC 4648: base64, base64url, base32 and base16. Zero dependencies.",
+  "description": "The base encodings of RFC 4648: base64, base64url, base32 and base16. Its one dependency is @ltr8/unicode-units.",
   "keywords": [
     "base64",
     "base64url",
