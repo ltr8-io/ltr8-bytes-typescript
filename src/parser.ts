@@ -5,7 +5,8 @@ import {
   type BytesConstraint,
   type BytesRefusal,
 } from './errors.js';
-import { count, LABEL, octetsOfSize, scan, utf8Size, type BytesEncoding } from './rfc4648.js';
+import { utf8Length } from '@ltr8/unicode-units';
+import { count, LABEL, octetsOfSize, scan, type BytesEncoding } from './rfc4648.js';
 
 /** The `maxLength` of a parser that is given neither it nor `length`: 16 MiB. */
 const USUAL_LENGTH = 16_777_216;
@@ -233,7 +234,7 @@ export function bytesParser(
     judge(octetsOfSize(encoding, text, text.length)) === undefined;
 
   const whyNot = (text: string): BytesRefusal | undefined => {
-    const octets = octetsOfSize(encoding, text, utf8Size(text));
+    const octets = octetsOfSize(encoding, text, utf8Length(text));
     const broken = judge(octets);
     return broken === undefined
       ? scan(encoding, text, undefined)

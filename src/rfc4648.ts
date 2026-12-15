@@ -1,3 +1,4 @@
+import { codePointLength } from '@ltr8/unicode-units';
 import type { BytesSyntaxReason } from './errors.js';
 
 /**
@@ -136,25 +137,6 @@ export function octetsOfSize(encoding: BytesEncoding, text: string, size: number
   return Math.floor(((size - pads) * BITS[encoding]) / 8);
 }
 
-/** The UTF-8 bytes of the text; a lone surrogate, which has no UTF-8, counts three. */
-export function utf8Size(text: string): number {
-  let size = text.length;
-  for (let i = 0; i < text.length; i++) {
-    const unit = text.charCodeAt(i);
-    if (unit >= 0x80) {
-      const point = text.codePointAt(i) ?? 0;
-      if (point > 0xffff) {
-        // Four bytes of two units.
-        size += 2;
-        i++;
-      } else {
-        size += point < 0x800 ? 1 : 2;
-      }
-    }
-  }
-  return size;
-}
-
 /**
  * The octets a valid text holds, known from its length and its padding alone, or -1 where its
  * length, or base32's run of padding, already refuses it: the size of the array a read makes.
@@ -198,7 +180,7 @@ export function scan(
   }
   // A length counts code points, and is judged before any character. A text of the encoding is
   // ASCII, where a unit is a code point, so only a refused text is counted again.
-  if (codePoints(text) % quantum !== 0) {
+  if (codePointLength(text) % quantum !== 0) {
     return WRONG_LENGTH;
   }
   // Fewer code points than units: a character beyond ASCII, which the scan stops at or before.
@@ -220,22 +202,6 @@ function characters(
     case 'BASE16':
       return base16(text, octets);
   }
-}
-
-/** The text's length in code points: a surrogate pair is one, and a lone surrogate one. */
-export function codePoints(text: string): number {
-  let count = text.length;
-  for (let i = 0; i + 1 < text.length; i++) {
-    const unit = text.charCodeAt(i);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        count -= 1;
-        i += 1;
-      }
-    }
-  }
-  return count;
 }
 
 /**

@@ -5,4 +5,5 @@ What each version of `@ltr8/bytes` changed. The versions are the project's, the 
 ## Unreleased
 
 The first release. It reads and writes the base encodings of RFC 4648: base64, base64url, base32 and
-base16.
+base16. It depends on `@ltr8/unicode-units`, and a refusal quotes the text by that library's
+quotation.

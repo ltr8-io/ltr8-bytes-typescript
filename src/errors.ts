@@ -1,5 +1,5 @@
-import { quote } from './quoting.js';
-import { codePoints, LABEL, QUANTUM, type BytesEncoding } from './rfc4648.js';
+import { codePointLength, quote } from '@ltr8/unicode-units';
+import { LABEL, QUANTUM, type BytesEncoding } from './rfc4648.js';
 
 /**
  * What was wrong with a text refused as an encoding of octets, with the index each reports:
@@ -71,9 +71,10 @@ export type BytesRefusal = BytesSyntaxRefusal | BytesConstraintRefusal;
 /**
  * Thrown when text is not of the encoding it is read in. {@link reason} and {@link index} say
  * what was wrong and where, and are the same in every port of this library. The message is for
- * reading and may change: it quotes the text as every `ltr8-*` library does,
- * its first 40 code points, escaping each control, format and separator character, a lone
- * surrogate, `"` and `\`, so that no text can break or forge a line of a log.
+ * reading and may change: it quotes the text by ltr8-unicode-units' quotation, as every `ltr8-*`
+ * library does, its first 40 code points, escaping each control, separator and invisible
+ * character, a lone surrogate, `"` and `\` by a frozen set, so that no text can break or forge a
+ * line of a log, and holds nothing of the text beyond the quotation.
  */
 export class BytesSyntaxError extends SyntaxError {
   override readonly name = 'BytesSyntaxError';
@@ -138,7 +139,7 @@ function syntaxMessage(
   const quoted = ` in ${quote(text)}`;
   switch (reason) {
     case 'LENGTH':
-      return `expected ${label} in a multiple of ${String(QUANTUM[encoding])} characters, found ${String(codePoints(text))}${quoted}`;
+      return `expected ${label} in a multiple of ${String(QUANTUM[encoding])} characters, found ${String(codePointLength(text))}${quoted}`;
     case 'CHARACTER':
       return `expected a ${label} character at index ${String(index)}${quoted}`;
     case 'PADDING':
