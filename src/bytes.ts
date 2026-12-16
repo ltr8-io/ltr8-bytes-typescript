@@ -15,7 +15,7 @@ const PLAIN: Readonly<Record<BytesEncoding, BytesParser>> = Object.freeze({
  * Reads the octets `text` spells in `encoding`: the whole text, with its padding where the
  * encoding has padding, and nothing before, within or after it that is not of the alphabet.
  *
- * It reads at most 16 MiB, 16,777,216 octets: {@link bytesParser} makes a parser of another limit.
+ * It reads at most 16 MiB, 16,777,216 octets: {@link bytesParser} makes a parser of another bound.
  *
  * @returns the octets, in a new array over a buffer of its own, which the caller may change
  * @throws BytesConstraintError if the text is of more octets, for `MAX_LENGTH`
@@ -50,7 +50,7 @@ export function isValidBytes(text: string, encoding: BytesEncoding): boolean {
  * Why and where {@link parseBytes} would refuse `text`, as data and without an error made, or
  * `undefined` where it would return octets. No array is made. The answer is frozen, and is what
  * the error of {@link parseBytes} states: the reason of a `BytesSyntaxError`, with its index or
- * none, or the constraint, `MAX_LENGTH`, and the count of a `BytesConstraintError`.
+ * none, or the constraint, `MAX_LENGTH`, the count and the bound of a `BytesConstraintError`.
  *
  * @throws TypeError if `text` is not a string or `encoding` is not one of the four
  */
@@ -61,7 +61,7 @@ export function bytesRefusal(text: string, encoding: BytesEncoding): BytesRefusa
 /**
  * Writes `octets` in `encoding`: padded where the encoding has padding, base32 in upper case and
  * base16 in lower case. {@link parseBytes} reads the text back to the same octets. Writing has no
- * limit of its own, so a text of more than 16 MiB takes a parser made to read as many.
+ * bound of its own, so a text of more than 16 MiB takes a parser made to read as many.
  *
  * The array is read and not kept, and a view of a larger buffer is read from where the view
  * starts to where it ends.

@@ -39,6 +39,7 @@ const expected = [
   'bytesParser',
   'bytesRefusal',
   'bytesText',
+  'isBytesParserError',
   'isValidBytes',
   'parseBytes',
   'tryParseBytes',

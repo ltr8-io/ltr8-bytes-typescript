@@ -22,6 +22,7 @@ describe('the surface of the library', () => {
         // A refusal.
         'BytesConstraintError',
         'BytesSyntaxError',
+        'isBytesParserError',
       ].sort(),
     );
   });

@@ -3,7 +3,9 @@ import {
   BytesConstraintError,
   BytesSyntaxError,
   type BytesConstraint,
+  type BytesConstraintRefusal,
   type BytesRefusal,
+  type BytesSyntaxRefusal,
 } from './errors.js';
 import { codePointLength } from '@ltr8/unicode-units';
 import { count, LABEL, octetsOfSize, scan, type BytesEncoding } from './rfc4648.js';
@@ -16,7 +18,7 @@ const MOST_LENGTH = 134_217_728;
 
 /**
  * The numbers of octets a parser admits. Each is an integer of 0 to 134,217,728, which is 128 MiB,
- * and that and the default of `maxLength` are the library's own limits and no standard's.
+ * and that and the default of `maxLength` are the library's own bounds and no standard's.
  *
  * The options count octets, never characters: four characters are three octets in base64 and two
  * in base16. A text is judged by the number its size in code points and its padding give, before
@@ -100,8 +102,8 @@ export interface BytesParser {
 
   /**
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
-   * where it would return octets: where an option refuses the number of octets, the constraint and
-   * the count a `BytesConstraintError` states, and where the text is not of the encoding, the
+   * where it would return octets: where an option refuses the number of octets, the constraint,
+   * the count and the bound a `BytesConstraintError` states, and where the text is not of the encoding, the
    * reason and the index a `BytesSyntaxError` states. No array is made, and the answer is frozen.
    *
    * @throws TypeError if `text` is not a string
@@ -151,14 +153,14 @@ export function bytesOptionViolations(options: BytesParserOptions = {}): BytesOp
     value: number,
     relation: string,
     other: keyof BytesParserOptions,
-    limit: number,
+    bound: number,
   ): void => {
     violations.push(
       Object.freeze({
         rule: 'CONFLICT',
         option,
         other,
-        message: `${option} ${String(value)} is ${relation} ${other} ${String(limit)}, so the parser would admit nothing`,
+        message: `${option} ${String(value)} is ${relation} ${other} ${String(bound)}, so the parser would admit nothing`,
       }),
     );
   };
@@ -219,7 +221,7 @@ export function bytesParser(
     return length !== undefined && octets !== length ? 'LENGTH' : undefined;
   };
 
-  const limit = (constraint: BytesConstraint): number => {
+  const bound = (constraint: BytesConstraint): number => {
     switch (constraint) {
       case 'MIN_LENGTH':
         return minLength ?? 0;
@@ -235,12 +237,14 @@ export function bytesParser(
   const admits = (text: string): boolean =>
     judge(octetsOfSize(encoding, text, text.length)) === undefined;
 
-  const whyNot = (text: string): BytesRefusal | undefined => {
+  const whyNot = (
+    text: string,
+  ): BytesSyntaxRefusal | (BytesConstraintRefusal & { readonly bound: number }) | undefined => {
     const octets = octetsOfSize(encoding, text, codePointLength(text));
     const broken = judge(octets);
     return broken === undefined
       ? scan(encoding, text, undefined)
-      : { constraint: broken, count: octets };
+      : { constraint: broken, count: octets, bound: bound(broken) };
   };
 
   const tryParse = (text: string): Uint8Array<ArrayBuffer> | undefined => {
@@ -268,8 +272,7 @@ export function bytesParser(
         throw new Error(`a text of ${LABEL[encoding]} was refused`);
       }
       if ('constraint' in refusal) {
-        const { constraint } = refusal;
-        throw new BytesConstraintError(constraint, refusal.count, limit(constraint));
+        throw new BytesConstraintError(refusal.constraint, refusal.count, refusal.bound);
       }
       throw new BytesSyntaxError(encoding, refusal.reason, refusal.index, text);
     },

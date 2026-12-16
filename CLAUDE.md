@@ -204,6 +204,10 @@ Each is easy to break silently; the test that holds it is named.
   `refusal.test.ts`).
 - **A refusal as data is the one the error carries**, for the functions and for a parser alike
   (`refusal.test.ts`).
+- **Every refusal of a read is a `BytesParserError`**, a `BytesSyntaxError` or a
+  `BytesConstraintError`, which `isBytesParserError` tells from every other value, and a constraint
+  carries the `bound` it held the text to (`parser-error.test.ts`). No refusal is a limit, the kind
+  no option moves, and the hub's README lists none (`test/hub/bytes.test.ts`).
 - **No host decoder is called.** `atob`, `Buffer` and `Uint8Array.fromBase64` each take texts RFC
   4648 does not write or refuse ones this library reads, and none gives an index. The typecheck keeps
   them out of `src/`: `tsconfig.json`'s empty `types` and its `lib` of ES2023 alone name none of

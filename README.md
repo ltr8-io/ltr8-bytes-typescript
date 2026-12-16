@@ -42,7 +42,7 @@ A parser admits only some numbers of octets, and judges the number before it dec
 const sha256 = bytesParser('BASE64', { length: 32 });
 sha256.parse('47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='); // 32 octets
 sha256.tryParse('TWFu'); // undefined: 3 octets
-sha256.refusal('TWFu'); // { constraint: 'LENGTH', count: 3 }
+sha256.refusal('TWFu'); // { constraint: 'LENGTH', count: 3, bound: 32 }
 ```
 
 `bytesParser` takes `minLength`, `maxLength` and `length`, and throws a `RangeError` for options
@@ -55,7 +55,7 @@ frozen, and each of its functions may be called apart from it.
 | --------------- | ------------------- | --------------------- | ---------------------------------------------- |
 | Any of the four | 16,777,216 (16 MiB) | 134,217,728 (128 MiB) | octets decoded, and not characters of the text |
 
-The limits are this library's and no standard's. A parser takes a longer text:
+The bounds are this library's and no standard's. A parser takes a longer text:
 
 ```ts
 const parser = bytesParser('BASE64', { maxLength: 64 * 1024 * 1024 });
@@ -63,13 +63,13 @@ parser.parse(text); // of up to 64 MiB of octets
 bytesParser('BASE64', { length: 20 * 1024 * 1024 }); // an exact length needs no maxLength
 ```
 
-A text of more octets than the greatest limit is for a decoder of one's own, read a piece at a time.
+A text of more octets than the greatest bound is for a decoder of one's own, read a piece at a time.
 
 The number of octets is known from the size of the text, in code points, and its padding, so a text
-past the limit is refused before any of it is read, and may be of the encoding or not. It is refused
+past the bound is refused before any of it is read, and may be of the encoding or not. It is refused
 for the constraint `MAX_LENGTH`: a `BytesConstraintError`, whose message says
 `16777217 octets are more than maxLength 16777216`. A refusal tells it from a malformed text:
-`'constraint' in refusal`. Only a read is limited: `bytesText` writes any number of octets.
+`'constraint' in refusal`. Only a read is bounded: `bytesText` writes any number of octets.
 
 ## What it reads, and what it refuses
 
@@ -100,10 +100,28 @@ names a position, an `index` in UTF-16 units, as `String.prototype.at` takes it:
 A minor version may add a reason; a caller that matches every reason keeps a default case.
 
 A text whose number of octets is refused is a `BytesConstraintError`, a `RangeError`, with the
-`constraint` and the `count` of octets. A minor version may add a constraint; a caller that matches
-every constraint keeps a default case. `bytesRefusal`, and a parser's `refusal`, answer
-the same as frozen data and make no error; `tryParseBytes` and `isValidBytes` throw nothing,
-whatever they are given.
+`constraint`, the `count` of octets, and the `bound`, the `minLength`, `maxLength` or `length` it
+was held to. A minor version may add a constraint; a caller that matches every constraint keeps a
+default case. `bytesRefusal`, and a parser's `refusal`, answer the same as frozen data and make no
+error; `tryParseBytes` and `isValidBytes` throw nothing, whatever they are given.
+
+Either error is a `BytesParserError`, the type `BytesSyntaxError | BytesConstraintError`, and
+`isBytesParserError(e)` tells one from any other value: what catching every refusal of a read, and
+no other error, asks. `instanceof` narrows the union to each kind. No refusal of this library is a
+limit, the kind no option moves: a `maxLength` may be raised to 128 MiB, and a text past even that
+is refused as `MAX_LENGTH`, its `bound` the figure. A minor version may add a kind of refusal, as
+it may a reason, so a caller that narrows over the kinds keeps a default arm.
+
+```ts
+try {
+  bytesParser('BASE64', { length: 32 }).parse(text);
+} catch (e) {
+  if (!isBytesParserError(e)) throw e;
+  if (e instanceof BytesSyntaxError) report(e.reason, e.index);
+  else if (e instanceof BytesConstraintError) report(e.constraint, e.bound);
+  else report('refused');
+}
+```
 
 A refusal holds nothing of the text, which is often a key or a token, and is safe to log. Its
 message states the encoding, the reason, the index and a count, such as

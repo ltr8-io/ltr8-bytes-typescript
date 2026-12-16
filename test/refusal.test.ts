@@ -13,7 +13,7 @@ import { ALPHABET, below, characters, drawnText, POOL, seeded, shown } from './s
 
 /**
  * A refusal answered as data is the refusal thrown: the same reason and index, or the same
- * constraint and count, and nothing of a text that is read.
+ * constraint, count and bound, and nothing of a text that is read.
  */
 
 /** What a raising read threw, as the data a refusal function answers, or `undefined` if it read. */
@@ -25,7 +25,9 @@ function thrownBy(read: () => unknown): BytesRefusal | undefined {
       return 'index' in e ? { reason: e.reason, index: e.index } : { reason: e.reason };
     }
     if (e instanceof BytesConstraintError) {
-      return { constraint: e.constraint, count: e.count };
+      return 'bound' in e
+        ? { constraint: e.constraint, count: e.count, bound: e.bound }
+        : { constraint: e.constraint, count: e.count };
     }
     throw e;
   }
@@ -104,15 +106,15 @@ describe("a parser's refusal", () => {
     }
   });
 
-  it('names the option and the count of octets its size gives', () => {
+  it('names the option, the count of octets its size gives, and the bound', () => {
     const refused = bytesParser('BASE16', { minLength: 3 }).refusal('00ff');
-    expect(refused).toEqual({ constraint: 'MIN_LENGTH', count: 2 });
+    expect(refused).toEqual({ constraint: 'MIN_LENGTH', count: 2, bound: 3 });
     expect(Object.isFrozen(refused)).toBe(true);
   });
 
   it('refuses a text not of the encoding for its count first', () => {
     const parser = bytesParser('BASE16', { minLength: 2 });
-    expect(parser.refusal('0g')).toEqual({ constraint: 'MIN_LENGTH', count: 1 });
+    expect(parser.refusal('0g')).toEqual({ constraint: 'MIN_LENGTH', count: 1, bound: 2 });
     expect(parser.refusal('0g00')).toEqual({ reason: 'CHARACTER', index: 1 });
   });
 
@@ -126,6 +128,7 @@ describe("a parser's refusal", () => {
     expect(bytesParser('BASE16', { maxLength: 2 }).refusal(text)).toEqual({
       constraint: 'MAX_LENGTH',
       count: 3,
+      bound: 2,
     });
     expect(bytesParser('BASE16', { length: 1 }).refusal('\u{10000}\ud800')).toEqual({
       reason: 'CHARACTER',

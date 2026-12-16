@@ -64,6 +64,12 @@ export interface BytesConstraintRefusal {
    * text of the encoding is read to.
    */
   readonly count: number;
+  /**
+   * The number of octets the text was held to: the `minLength`, `maxLength` or `length` the
+   * {@link constraint} names. Every constraint of this library is a length and has one; a
+   * constraint that held no length would leave it absent.
+   */
+  readonly bound?: number;
 }
 
 /**
@@ -112,7 +118,8 @@ export class BytesSyntaxError extends SyntaxError {
  * Thrown by a raising read when an option refuses the number of octets the text holds, `maxLength`
  * at its default where none is given: a different class from {@link BytesSyntaxError}, so that text
  * not of the encoding and octets of the wrong number are told apart. {@link constraint} names
- * the option and {@link count} is the number refused; the message is for reading and may change.
+ * the option, {@link count} is the number refused and {@link bound} the number it was held to; the
+ * message is for reading and may change.
  *
  * The text may be of the encoding or not: the count is known from its size in code points and its
  * padding, and none of it was read.
@@ -126,11 +133,37 @@ export class BytesConstraintError extends RangeError {
   /** The number of octets the text holds by its size in code points and its padding. */
   readonly count: number;
 
-  constructor(constraint: BytesConstraint, count: number, limit: number) {
-    super(constraintMessage(constraint, count, limit));
+  /**
+   * The number of octets the text was held to: the `minLength`, `maxLength` or `length` the
+   * {@link constraint} names. Every constraint of this library is a length and has one.
+   */
+  declare readonly bound?: number;
+
+  constructor(constraint: BytesConstraint, count: number, bound: number) {
+    super(constraintMessage(constraint, count, bound));
     this.constraint = constraint;
     this.count = count;
+    this.bound = bound;
   }
+}
+
+/**
+ * Every error a read of this library raises for its text: a {@link BytesSyntaxError} where the
+ * text is not of the encoding, a {@link BytesConstraintError} where an option refuses the number of
+ * octets it holds. Each keeps its host superclass, `SyntaxError` and `RangeError`, and
+ * {@link isBytesParserError} tells either from any other value.
+ *
+ * A minor version may add a kind of refusal, as it may a reason, so a caller that narrows over the
+ * kinds keeps a default arm.
+ */
+export type BytesParserError = BytesSyntaxError | BytesConstraintError;
+
+/**
+ * Whether `error` is one of the {@link BytesParserError} kinds: what catching every refusal of a
+ * read and no other error asks. It is `instanceof` over the kinds, so it never throws.
+ */
+export function isBytesParserError(error: unknown): error is BytesParserError {
+  return error instanceof BytesSyntaxError || error instanceof BytesConstraintError;
 }
 
 function syntaxMessage(
@@ -152,13 +185,13 @@ function syntaxMessage(
   }
 }
 
-function constraintMessage(constraint: BytesConstraint, count: number, limit: number): string {
+function constraintMessage(constraint: BytesConstraint, count: number, bound: number): string {
   switch (constraint) {
     case 'MIN_LENGTH':
-      return `${String(count)} octets are fewer than minLength ${String(limit)}`;
+      return `${String(count)} octets are fewer than minLength ${String(bound)}`;
     case 'MAX_LENGTH':
-      return `${String(count)} octets are more than maxLength ${String(limit)}`;
+      return `${String(count)} octets are more than maxLength ${String(bound)}`;
     case 'LENGTH':
-      return `${String(count)} octets are not length ${String(limit)}`;
+      return `${String(count)} octets are not length ${String(bound)}`;
   }
 }
