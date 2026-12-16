@@ -38,7 +38,8 @@ export interface BytesParserOptions {
  *
  * - `OUT_OF_RANGE`: {@link BytesOptionViolation.option} is negative, or above 128 MiB.
  * - `CONFLICT`: the option and {@link BytesOptionViolation.other} admit no number between them:
- *   `minLength` above `maxLength`, set or by default, or `length` below `minLength` or above `maxLength`.
+ *   `minLength` above `maxLength`, set or by default, or `length` below `minLength` or above
+ *   `maxLength`.
  *
  * A minor version may add a reason; a caller that matches every reason keeps a default case.
  */
@@ -72,8 +73,8 @@ export interface BytesParser {
   readonly encoding: BytesEncoding;
 
   /**
-   * The options the parser was made with, each present only where it was set, and `maxLength` at its
-   * default where neither it nor `length` was; frozen.
+   * The options the parser was made with, each present only where it was set, and `maxLength` at
+   * its default where neither it nor `length` was; frozen.
    */
   readonly options: BytesParserOptions;
 

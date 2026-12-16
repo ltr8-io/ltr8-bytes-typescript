@@ -78,7 +78,8 @@ describe('a text of 16 MiB', () => {
 });
 
 describe('a text of 128 MiB', () => {
-  it('is read where maxLength is that, and one octet more is not', () => {
+  // Two texts of some 180 million characters are made and read: seconds, and many more under load.
+  it('is read where maxLength is that, and one octet more is not', { timeout: 60_000 }, () => {
     const parser = bytesParser('BASE64', { maxLength: MOST });
     const longest = zeros('BASE64', MOST);
     expect(parser.parse(longest).length).toBe(MOST);

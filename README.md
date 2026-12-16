@@ -30,11 +30,12 @@ bytesRefusal('TW-u', 'BASE64'); // { reason: 'CHARACTER', index: 2 }
 ```
 
 The value is the octets, the host's `Uint8Array`, and the library defines no type for it. Every
-array returned is new and the caller's, and every array given is read and not kept. An array
-given must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
-context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. The encodings
-are the four strings of `BYTES_ENCODINGS`: `'BASE64'`, `'BASE64URL'`, `'BASE32'` and `'BASE16'`.
-A minor version may add an encoding; a caller that matches every encoding keeps a default case.
+array returned is new and the caller's, and every array given is read and not kept. An array given
+must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
+context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. The
+encodings are the four strings of `BYTES_ENCODINGS`: `'BASE64'`, `'BASE64URL'`, `'BASE32'` and
+`'BASE16'`. A minor version may add an encoding; a caller that matches every encoding keeps a
+default case.
 
 A parser admits only some numbers of octets, and judges the number before it decodes anything:
 
@@ -134,8 +135,8 @@ with `quote` of [`@ltr8/unicode-units`](https://www.npmjs.com/package/@ltr8/unic
 - Node 24 or later, or a current browser. The library uses no Node built-in and no DOM API.
 - One dependency, `@ltr8/unicode-units`, of the same family, which counts a text in code points.
   Nothing outside the family.
-- ESM and CommonJS builds, with type declarations for each. A read returns `Uint8Array<ArrayBuffer>`,
-  which the declarations need TypeScript 5.7 or later for.
+- ESM and CommonJS builds, with type declarations for each. A read returns
+  `Uint8Array<ArrayBuffer>`, which the declarations need TypeScript 5.7 or later for.
 
 ## Building
 
