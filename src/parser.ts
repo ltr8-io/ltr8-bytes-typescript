@@ -103,8 +103,9 @@ export interface BytesParser {
   /**
    * Why {@link parse} would refuse `text`, as data and without an error made, or `undefined`
    * where it would return octets: where an option refuses the number of octets, the constraint,
-   * the count and the bound a `BytesConstraintError` states, and where the text is not of the encoding, the
-   * reason and the index a `BytesSyntaxError` states. No array is made, and the answer is frozen.
+   * the count and the bound a `BytesConstraintError` states, and where the text is not of the
+   * encoding, the reason and the index a `BytesSyntaxError` states. No array is made, and the
+   * answer is frozen.
    *
    * @throws TypeError if `text` is not a string
    */
