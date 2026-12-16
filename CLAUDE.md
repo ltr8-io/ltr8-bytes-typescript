@@ -153,8 +153,10 @@ under the rules of the hub's `docs/releasing.md`. A patch is this port's own, an
 alone.
 
 1. A pull request sets the version to the release, in `package.json` and `package-lock.json`
-   alike (`npm version <version> --no-git-tag-version`), and its merge commit on `main` is tagged
-   `v<version>`.
+   alike (`npm version <version> --no-git-tag-version`), gives `CHANGELOG.md`'s section its version
+   and day, and takes from the README that nothing is released, with the `npm install` line in its
+   place. Once CI is green for its merge commit on `main`, matched by SHA, that commit is tagged
+   `v<version>`, on the owner's word.
 2. Pushing the tag runs the release workflow. It refuses a tag that is not `v` and the version
    `package.json` states, or whose commit is not on `main`, and an npm that cannot stage, runs the
    steps of the CI job, and ends with `npm stage publish --provenance`, under the tag `latest`, or
