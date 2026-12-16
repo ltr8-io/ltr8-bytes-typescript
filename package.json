@@ -17,7 +17,7 @@
     "base16",
     "rfc4648"
   ],
-  "homepage": "https://github.com/ltr8-io/ltr8-bytes-typescript#readme",
+  "homepage": "https://ltr8.io/bytes/typescript/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ltr8-io/ltr8-bytes-typescript.git"
