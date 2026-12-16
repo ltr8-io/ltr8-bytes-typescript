@@ -12,3 +12,11 @@ count, no field of an error or of a refusal as data holds the text or a characte
 error has a cause. A caller that shows the text quotes it itself, with `@ltr8/unicode-units`'
 `quote`. The options count the octets a text holds, known from its size in code points and its
 padding.
+
+Every refusal of a read is a `BytesParserError`, the type `BytesSyntaxError | BytesConstraintError`,
+and `isBytesParserError(e)` tells one from any other value (ltr8-io/ltr8-bytes#44). Each kind keeps
+its host superclass, `SyntaxError` and `RangeError`, and `instanceof` narrows the union. A
+`BytesConstraintError`, and a `BytesConstraintRefusal`, carry `bound`, the `minLength`, `maxLength`
+or `length` the text was held to, beside its `count`. No refusal of this library is a limit, the
+kind no option moves. A minor version may add a kind of refusal, as it may a reason, so a caller
+that narrows over the kinds keeps a default arm.

@@ -61,7 +61,7 @@ describe('a text of 16 MiB', () => {
     expect(bytesRefusal(longest, encoding)).toBeUndefined();
     expect(bytesParser(encoding).isValid(longest)).toBe(true);
 
-    const refused = { constraint: 'MAX_LENGTH', count: USUAL + 1 };
+    const refused = { constraint: 'MAX_LENGTH', count: USUAL + 1, bound: USUAL };
     const longer = zeros(encoding, USUAL + 1);
     expect(() => parseBytes(longer, encoding)).toThrow(BytesConstraintError);
     expect(() => parseBytes(longer, encoding)).toThrow(
@@ -84,7 +84,11 @@ describe('a text of 128 MiB', () => {
     expect(parser.parse(longest).length).toBe(MOST);
     expect(parser.isValid(longest)).toBe(true);
     const longer = zeros('BASE64', MOST + 1);
-    expect(parser.refusal(longer)).toEqual({ constraint: 'MAX_LENGTH', count: MOST + 1 });
+    expect(parser.refusal(longer)).toEqual({
+      constraint: 'MAX_LENGTH',
+      count: MOST + 1,
+      bound: MOST,
+    });
     expect(parser.tryParse(longer)).toBeUndefined();
     expect(bytesOptionViolations({ maxLength: MOST + 1 })).toHaveLength(1);
   });

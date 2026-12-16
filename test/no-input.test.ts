@@ -95,7 +95,10 @@ const REFUSED: readonly (readonly [BytesEncoding, string, BytesRefusal])[] = [
 /** The keys of a refusal as data and of the error that states it, by what refused the text. */
 function keysOf(refusal: BytesRefusal): { data: string[]; error: string[] } {
   if ('constraint' in refusal) {
-    return { data: ['constraint', 'count'], error: ['constraint', 'count', 'name'] };
+    return {
+      data: ['bound', 'constraint', 'count'],
+      error: ['bound', 'constraint', 'count', 'name'],
+    };
   }
   return refusal.index === undefined
     ? { data: ['reason'], error: ['name', 'reason'] }
@@ -173,15 +176,15 @@ describe('a refused number of octets', () => {
   it.each([
     [
       { minLength: 100 },
-      { constraint: 'MIN_LENGTH', count: 18 },
+      { constraint: 'MIN_LENGTH', count: 18, bound: 100 },
       '18 octets are fewer than minLength 100',
     ],
     [
       { maxLength: 4 },
-      { constraint: 'MAX_LENGTH', count: 18 },
+      { constraint: 'MAX_LENGTH', count: 18, bound: 4 },
       '18 octets are more than maxLength 4',
     ],
-    [{ length: 32 }, { constraint: 'LENGTH', count: 18 }, '18 octets are not length 32'],
+    [{ length: 32 }, { constraint: 'LENGTH', count: 18, bound: 32 }, '18 octets are not length 32'],
   ] as const)('by %j holds nothing of the text', (options, expected, message) => {
     const parser = bytesParser('BASE64', options);
     const error = expectHoldsNothing(S64, () => parser.parse(text), parser.refusal(text), expected);
@@ -191,9 +194,9 @@ describe('a refused number of octets', () => {
     expectHoldsNothing(S64, () => parser.parse(broken), parser.refusal(broken), expected);
   });
 
-  it('past the default limit holds nothing of the text', () => {
+  it('past the default bound holds nothing of the text', () => {
     const long = S64.repeat(16777216 / 9 + 1);
-    const expected = { constraint: 'MAX_LENGTH', count: 16777224 } as const;
+    const expected = { constraint: 'MAX_LENGTH', count: 16777224, bound: 16777216 } as const;
     const error = expectHoldsNothing(
       S64,
       () => parseBytes(long, 'BASE64'),

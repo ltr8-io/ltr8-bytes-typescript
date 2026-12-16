@@ -34,8 +34,10 @@ export {
 export {
   BytesConstraintError,
   BytesSyntaxError,
+  isBytesParserError,
   type BytesConstraint,
   type BytesConstraintRefusal,
+  type BytesParserError,
   type BytesRefusal,
   type BytesSyntaxReason,
   type BytesSyntaxRefusal,
