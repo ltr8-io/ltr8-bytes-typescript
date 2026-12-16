@@ -115,7 +115,7 @@ describe('the octets read', () => {
 });
 
 describe('README.md', () => {
-  it('states the limits the library holds', () => {
+  it('states the bounds the library holds', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
     const row = /^\| Any of the four +\| ([\d,]+) \(16 MiB\) +\| ([\d,]+) \(128 MiB\) +\|/mu.exec(
       readme,
