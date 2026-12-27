@@ -166,7 +166,7 @@ describe('the octets read', () => {
     const like = Object.create(Uint8Array.prototype) as Uint8Array;
     const refused = new TypeError('octets must be a Uint8Array');
     expect(() => formatOf('BASE64').write(like)).toThrow(refused);
-    expect(() => bytesFormat({ encoding: 'BASE64' }).isWritable(like)).toThrow(refused);
+    expect(bytesFormat({ encoding: 'BASE64' }).isWritable(like)).toBe(false);
   });
 });
 

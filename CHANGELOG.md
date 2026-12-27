@@ -23,7 +23,8 @@ Added:
   is not clamped.
 - Its writes: `write(octets)`, `writeParts(octets, from, to)`, and `writeString(text)`, which
   answers the text as given where the format reads it and refuses it as a read does. `isWritable`,
-  `isWritableParts` and `isWritableString` say whether a write would succeed.
+  `isWritableParts` and `isWritableString` say whether a write would succeed, and never throw for
+  what they are given: each answers `false` for what is no `Uint8Array` or no string.
 - `BytesReadRefusal` and `BytesWriteRefusal`, whose functions answer what a refused read or write
   throws, and `BYTES_READ_REFUSAL` and `BYTES_WRITE_REFUSAL`, the library's own. Each is handed the
   format that refused. A read's `syntax` and `length` are handed the very text the read was given,

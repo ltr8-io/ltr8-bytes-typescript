@@ -140,21 +140,36 @@ describe('the arrays of a read and of a write', () => {
     [0xde, 0xad],
     new Uint16Array(4),
     new ArrayBuffer(4),
+    5,
+    {},
+    { length: 3, byteLength: 3, 0: 77, 1: 97, 2: 110 },
   ];
 
-  it.each(notArrays)('octets that are %j are refused with a TypeError', (value) => {
-    const refused = new TypeError('octets must be a Uint8Array');
-    expect(() => formatOf('BASE64').write(value as Uint8Array)).toThrow(refused);
-    const format = STANDARD_BYTES_FORMAT;
-    expect(() => format.writeParts(value as Uint8Array, 0, 0)).toThrow(refused);
-    expect(() => format.isWritable(value as Uint8Array)).toThrow(refused);
-    expect(() => format.isWritableParts(value as Uint8Array, 0, 0)).toThrow(refused);
-  });
+  it.each(notArrays)(
+    'octets that are %j are refused with a TypeError, and checked false',
+    (value) => {
+      const refused = new TypeError('octets must be a Uint8Array');
+      expect(() => formatOf('BASE64').write(value as Uint8Array)).toThrow(refused);
+      const format = STANDARD_BYTES_FORMAT;
+      expect(() => format.writeParts(value as Uint8Array, 0, 0)).toThrow(refused);
+      expect(format.isWritable(value as Uint8Array)).toBe(false);
+      expect(format.isWritableParts(value as Uint8Array, 0, 0)).toBe(false);
+      expect(format.isWritableParts(value as Uint8Array, 5, 1)).toBe(false);
+    },
+  );
+
+  it.each([undefined, null, 5, {}, ['TWFu'], new Uint8Array(3)])(
+    'a text that is %j is checked false, and refused with a TypeError',
+    (value) => {
+      expect(STANDARD_BYTES_FORMAT.isWritableString(value as string)).toBe(false);
+      expect(() => STANDARD_BYTES_FORMAT.writeString(value as string)).toThrow(TypeError);
+    },
+  );
 
   it('an array of another realm is refused, and a copy of it is read', () => {
     const foreign = runInNewContext('new Uint8Array([77, 97, 110])') as Uint8Array;
     expect(() => formatOf('BASE64').write(foreign)).toThrow(TypeError);
-    expect(() => STANDARD_BYTES_FORMAT.isWritable(foreign)).toThrow(TypeError);
+    expect(STANDARD_BYTES_FORMAT.isWritable(foreign)).toBe(false);
     expect(formatOf('BASE64').write(new Uint8Array(foreign))).toBe('TWFu');
   });
 });

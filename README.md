@@ -246,6 +246,15 @@ it, and no error has a cause. A caller's refusal is handed the text, and what it
 caller's. A caller that shows the text quotes it itself,
 with `quote` of [`@ltr8/unicode-units`](https://www.npmjs.com/package/@ltr8/unicode-units).
 
+A check never throws for what it is given: `isWritable` and `isWritableParts` answer `false` for
+what is no `Uint8Array`, and `isWritableString` for what is no string, where the write of the same
+throws a `TypeError`. A range that is not one throws a `RangeError` from `isWritableParts`, as
+from every read.
+
+Every figure is a `number`, since every value one can take is a safe integer: an index, `from` and
+`to`, a count of octets and a bound, the greatest a `maxLength` of 134,217,728. No figure is a
+`bigint`. An absent index, of `LENGTH`, is `undefined`, where the Java's is -1.
+
 ## What 1.0.0's functions became
 
 The format replaces the parser, and the functions of an encoding. Each removed function is a call

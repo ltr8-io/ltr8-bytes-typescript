@@ -1,5 +1,5 @@
 import { codePointLength } from '@ltr8/unicode-units';
-import { checkedEncoding, checkedOctets, checkedText, isText } from './checks.js';
+import { checkedEncoding, checkedOctets, checkedText, isOctets, isText } from './checks.js';
 import {
   BytesConstraintError,
   BytesSyntaxError,
@@ -309,23 +309,23 @@ export interface BytesFormat {
 
   /**
    * Whether {@link write} would answer a text for `octets`: true exactly where every option
-   * admits their number. No refusal is called, and no text or error is made.
-   *
-   * @throws TypeError if `octets` is not a `Uint8Array`
+   * admits their number, and `false` for what is no `Uint8Array`, where `write` throws `TypeError`.
+   * It never throws, calls no refusal, and makes no text or error.
    */
   readonly isWritable: (octets: Uint8Array) => boolean;
 
   /**
-   * Whether {@link writeParts} would answer a text for the octets over `[from, to)` of `octets`.
+   * Whether {@link writeParts} would answer a text for the octets over `[from, to)` of `octets`,
+   * and `false` for what is no `Uint8Array`. A range that is not one is the caller's fault, as in
+   * every read.
    *
-   * @throws TypeError if `octets` is not a `Uint8Array`
    * @throws RangeError if the range is not one of `octets`
    */
   readonly isWritableParts: (octets: Uint8Array, from: number, to: number) => boolean;
 
   /**
    * Whether {@link writeString} would answer `text`: as {@link isValid} answers, since a text is
-   * written exactly where it is read.
+   * written exactly where it is read, and `false` for what is no string.
    */
   readonly isWritableString: (text: string) => boolean;
 }
@@ -652,9 +652,13 @@ export function bytesFormat(options: BytesFormatOptions = {}): BytesFormat {
       return writeOf(octets.subarray(start, end));
     },
     writeString,
-    isWritable: (octets: Uint8Array): boolean => judge(checkedOctets(octets).length) === undefined,
+    isWritable: (octets: Uint8Array): boolean =>
+      isOctets(octets) && judge(octets.length) === undefined,
     isWritableParts: (octets: Uint8Array, from: number, to: number): boolean => {
-      const [start, end] = range(checkedOctets(octets).length, from, to);
+      if (!isOctets(octets)) {
+        return false;
+      }
+      const [start, end] = range(octets.length, from, to);
       return judge(end - start) === undefined;
     },
     isWritableString: (text: string): boolean => isValid(text),

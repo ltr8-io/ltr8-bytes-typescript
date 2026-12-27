@@ -17,9 +17,14 @@ export function checkedText(text: string): string {
   return text;
 }
 
-export function checkedOctets(octets: Uint8Array): Uint8Array {
+/** Whether a value given as octets is a `Uint8Array`, which a check answers of anything. */
+export function isOctets(octets: unknown): octets is Uint8Array {
   // An object that only inherits from `Uint8Array` is an instance of it and no view.
-  if (!(ArrayBuffer.isView(octets) && octets instanceof Uint8Array)) {
+  return ArrayBuffer.isView(octets) && octets instanceof Uint8Array;
+}
+
+export function checkedOctets(octets: Uint8Array): Uint8Array {
+  if (!isOctets(octets)) {
     throw new TypeError('octets must be a Uint8Array');
   }
   return octets;
