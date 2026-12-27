@@ -173,3 +173,56 @@ describe('the arrays of a read and of a write', () => {
     expect(formatOf('BASE64').write(new Uint8Array(foreign))).toBe('TWFu');
   });
 });
+
+describe('the fix round', () => {
+  it('a check and a write read a Uint8Array once, through the host’s own accessors', () => {
+    let asked = 0;
+    class Shifting extends Uint8Array {
+      override get length(): number {
+        asked++;
+        return asked === 1 ? 1 : 4;
+      }
+      override get byteOffset(): number {
+        asked++;
+        return 2;
+      }
+    }
+    const octets = new Shifting([77, 97, 110]);
+    const bounded = bytesFormat({ encoding: 'BASE64', maxLength: 3 });
+    expect(bounded.isWritable(octets)).toBe(true);
+    const written = bounded.write(octets);
+    expect(written).toBe('TWFu');
+    expect([...bounded.read(written)]).toStrictEqual([77, 97, 110]);
+    expect(bounded.writeParts(octets, 1, 3)).toBe(formatOf('BASE64').write(Uint8Array.of(97, 110)));
+    expect(bounded.isWritableParts(octets, 0, 3)).toBe(true);
+    expect(() => bounded.writeParts(octets, 0, 4)).toThrow(RangeError);
+    expect(asked).toBe(0);
+    // A view at an offset is read where it is.
+    const buffer = Uint8Array.of(0, 0, 77, 97, 110, 0).buffer;
+    expect(bounded.write(new Uint8Array(buffer, 2, 3))).toBe('TWFu');
+  });
+
+  it('a proxy of a Uint8Array is no view, and is refused as no octets', () => {
+    const proxied = new Proxy(new Uint8Array(3), {});
+    expect(STANDARD_BYTES_FORMAT.isWritable(proxied)).toBe(false);
+    expect(STANDARD_BYTES_FORMAT.isWritableParts(proxied, 0, 0)).toBe(false);
+    expect(() => STANDARD_BYTES_FORMAT.write(proxied)).toThrow(TypeError);
+  });
+
+  it('an absent range bound is undefined alone: null is a RangeError', () => {
+    const none = null as unknown as number;
+    const format = STANDARD_BYTES_FORMAT;
+    for (const run of [
+      () => format.read('TWFu', none),
+      () => format.read('TWFu', 0, none),
+      () => format.tryRead('TWFu', none),
+      () => format.isValid('TWFu', none, none),
+      () => format.readString('TWFu', 0, none),
+      () => format.writeParts(new Uint8Array(3), none, 3),
+      () => format.isWritableParts(new Uint8Array(3), 0, none),
+    ]) {
+      expect(run).toThrow(RangeError);
+    }
+    expect([...format.read('TWFu', undefined, undefined)]).toStrictEqual([77, 97, 110]);
+  });
+});

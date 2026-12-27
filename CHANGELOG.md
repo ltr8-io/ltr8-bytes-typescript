@@ -16,6 +16,9 @@ Added:
   `writeRefusal`. `STANDARD_BYTES_FORMAT` is base64 with no option set
   (ltr8-io/ltr8-io-standards#99). A format's `options` are its options resolved and frozen, every
   one of them held, and `bytesFormat(format.options)` makes a format that answers as it does.
+- The types `BytesFormatOptions`, `ResolvedBytesFormatOptions`, the options a format holds, every
+  one resolved, `BytesOptionName`, the name of an option `bytesOptionViolations` reports, and
+  `BytesValue`, the value function `readValue` is given.
 - Its reads, each of a text or of a range of it, `from` and `to` in UTF-16 units: `read`,
   `readValue` with a value function given at the read, `readString`, which answers the text as
   given; beside each a `tryRead` form, and `isValid`. A refusal of a range has its index in the
@@ -24,7 +27,10 @@ Added:
 - Its writes: `write(octets)`, `writeParts(octets, from, to)`, and `writeString(text)`, which
   answers the text as given where the format reads it and refuses it as a read does. `isWritable`,
   `isWritableParts` and `isWritableString` say whether a write would succeed, and never throw for
-  what they are given: each answers `false` for what is no `Uint8Array` or no string.
+  the value they are given, but what the caller's own code throws: each answers `false` for what
+  is no `Uint8Array` or no string. A check and a write read a `Uint8Array` once, through the
+  host's own accessors, so a subclass's `length` or `byteOffset` getter is never asked. A range
+  bound of `null` is a `RangeError`: only `undefined` is absent.
 - `BytesReadRefusal` and `BytesWriteRefusal`, whose functions answer what a refused read or write
   throws, and `BYTES_READ_REFUSAL` and `BYTES_WRITE_REFUSAL`, the library's own. Each is handed the
   format that refused. A read's `syntax` and `length` are handed the very text the read was given,

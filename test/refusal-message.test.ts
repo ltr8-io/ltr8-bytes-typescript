@@ -81,3 +81,33 @@ describe('the message of a refusal', () => {
     ]);
   });
 });
+
+describe('the message of a refusal of a range', () => {
+  it('counts the range, not the whole text', () => {
+    let message = '';
+    try {
+      formatOf('BASE64').read('xxxxTWFxxxx', 4, 7);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe('expected base64 in a multiple of 4 characters, found 3');
+  });
+
+  it('a constraint counts octets by the code points of the range, a character beyond the BMP one', () => {
+    const format = bytesFormat({ encoding: 'BASE16', maxLength: 1 });
+    for (const read of [
+      () => format.read('\u{1f600}abc'),
+      () => format.read('xx\u{1f600}abcxx', 2, 7),
+    ]) {
+      let refused: unknown;
+      try {
+        read();
+      } catch (e) {
+        refused = e;
+      }
+      expect(refused).toBeInstanceOf(BytesConstraintError);
+      expect(refused).toMatchObject({ constraint: 'MAX_LENGTH', count: 2, bound: 1 });
+      expect((refused as Error).message).toBe('2 octets are more than maxLength 1');
+    }
+  });
+});

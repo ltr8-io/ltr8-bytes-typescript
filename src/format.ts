@@ -1,5 +1,5 @@
 import { codePointLength } from '@ltr8/unicode-units';
-import { checkedEncoding, checkedOctets, checkedText, isOctets, isText } from './checks.js';
+import { checkedEncoding, checkedOctets, checkedText, isText, octetsOf } from './checks.js';
 import {
   BytesConstraintError,
   BytesSyntaxError,
@@ -648,17 +648,21 @@ export function bytesFormat(options: BytesFormatOptions = {}): BytesFormat {
     isValid,
     write: (octets: Uint8Array): string => writeOf(checkedOctets(octets)),
     writeParts: (octets: Uint8Array, from: number, to: number): string => {
-      const [start, end] = range(checkedOctets(octets).length, from, to);
-      return writeOf(octets.subarray(start, end));
+      const snapshot = checkedOctets(octets);
+      const [start, end] = range(snapshot.length, from, to);
+      return writeOf(snapshot.subarray(start, end));
     },
     writeString,
-    isWritable: (octets: Uint8Array): boolean =>
-      isOctets(octets) && judge(octets.length) === undefined,
+    isWritable: (octets: Uint8Array): boolean => {
+      const snapshot = octetsOf(octets);
+      return snapshot !== undefined && judge(snapshot.length) === undefined;
+    },
     isWritableParts: (octets: Uint8Array, from: number, to: number): boolean => {
-      if (!isOctets(octets)) {
+      const snapshot = octetsOf(octets);
+      if (snapshot === undefined) {
         return false;
       }
-      const [start, end] = range(octets.length, from, to);
+      const [start, end] = range(snapshot.length, from, to);
       return judge(end - start) === undefined;
     },
     isWritableString: (text: string): boolean => isValid(text),

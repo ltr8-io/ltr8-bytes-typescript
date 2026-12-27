@@ -246,9 +246,12 @@ it, and no error has a cause. A caller's refusal is handed the text, and what it
 caller's. A caller that shows the text quotes it itself,
 with `quote` of [`@ltr8/unicode-units`](https://www.npmjs.com/package/@ltr8/unicode-units).
 
-A check never throws for what it is given: `isWritable` and `isWritableParts` answer `false` for
-what is no `Uint8Array`, and `isWritableString` for what is no string, where the write of the same
-throws a `TypeError`. A range that is not one throws a `RangeError` from `isWritableParts`, as
+A check never throws for the value it is given, but what the caller's own code throws:
+`isWritable` and `isWritableParts` answer `false` for what is no `Uint8Array`, and
+`isWritableString` for what is no string, where the write of the same throws a `TypeError`. A
+check and a write read a `Uint8Array` once, its buffer, offset and length through the host's own
+accessors, so that what they judge is what they write. A range is `from` and `to`, each a whole
+number or `undefined`, which is absent; `null` is a `RangeError`. A range that is not one throws a `RangeError` from `isWritableParts`, as
 from every read.
 
 Every figure is a `number`, since every value one can take is a safe integer: an index, `from` and

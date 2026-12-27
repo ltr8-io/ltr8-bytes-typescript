@@ -23,11 +23,43 @@ export function isOctets(octets: unknown): octets is Uint8Array {
   return ArrayBuffer.isView(octets) && octets instanceof Uint8Array;
 }
 
-export function checkedOctets(octets: Uint8Array): Uint8Array {
+// The typed array's own accessors, which no subclass of the caller's can replace: a view is read
+// through them, once, so that a `length` or `byteOffset` getter of a subclass is never asked.
+const TYPED_ARRAY = Object.getPrototypeOf(Uint8Array.prototype) as object;
+function intrinsic(name: string): (this: unknown) => unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(TYPED_ARRAY, name);
+  // The accessor is called below with the caller's view as `this`, which is what it is for.
+  const getter: unknown = descriptor === undefined ? undefined : Reflect.get(descriptor, 'get');
+  if (typeof getter !== 'function') {
+    throw new Error(`the host's typed array has no ${name}`);
+  }
+  return getter as (this: unknown) => unknown;
+}
+const BUFFER = intrinsic('buffer');
+const BYTE_OFFSET = intrinsic('byteOffset');
+const LENGTH = intrinsic('length');
+
+/**
+ * A snapshot of a value given as octets: where it is a `Uint8Array`, a plain `Uint8Array` over the
+ * same memory, its buffer, offset and length read once through the host's own accessors; and
+ * otherwise `undefined`. A check and a write judge and spell the snapshot alone.
+ */
+export function octetsOf(octets: unknown): Uint8Array | undefined {
   if (!isOctets(octets)) {
+    return undefined;
+  }
+  const buffer = BUFFER.call(octets) as ArrayBufferLike;
+  const offset = BYTE_OFFSET.call(octets) as number;
+  const length = LENGTH.call(octets) as number;
+  return new Uint8Array(buffer, offset, length);
+}
+
+export function checkedOctets(octets: Uint8Array): Uint8Array {
+  const snapshot = octetsOf(octets);
+  if (snapshot === undefined) {
     throw new TypeError('octets must be a Uint8Array');
   }
-  return octets;
+  return snapshot;
 }
 
 export function checkedEncoding(encoding: BytesEncoding): BytesEncoding {
