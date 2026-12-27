@@ -5,6 +5,60 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+What a caller of 1.0.0 gains, loses and must change. The README's "What 1.0.0's functions became"
+gives the call on a format for each removed function.
+
+Added:
+
+- `bytesFormat(options)`, which makes a `BytesFormat`: it reads and writes the octets of one
+  encoding under one set of options, frozen. The options are `encoding`, `'BASE64'` until given;
+  `length`, `minLength` and `maxLength`, 1.0.0's; `allowMissingPadding`; and `readRefusal` and
+  `writeRefusal`. `STANDARD_BYTES_FORMAT` is base64 with no option set
+  (ltr8-io/ltr8-io-standards#99). A format's `options` are its options resolved and frozen, every
+  one of them held, and `bytesFormat(format.options)` makes a format that answers as it does.
+- Its reads, each of a text or of a range of it, `from` and `to` in UTF-16 units: `read`,
+  `readValue` with a value function given at the read, `readString`, which answers the text as
+  given; beside each a `tryRead` form, and `isValid`. A refusal of a range has its index in the
+  whole text. A range that is not one is a `RangeError` from every read, a quiet one included, and
+  is not clamped.
+- Its writes: `write(octets)`, `writeParts(octets, from, to)`, and `writeString(text)`, which
+  answers the text as given where the format reads it and refuses it as a read does. `isWritable`,
+  `isWritableParts` and `isWritableString` say whether a write would succeed.
+- `BytesReadRefusal` and `BytesWriteRefusal`, whose functions answer what a refused read or write
+  throws, and `BYTES_READ_REFUSAL` and `BYTES_WRITE_REFUSAL`, the library's own. Each is handed the
+  format that refused. A read's `syntax` and `length` are handed the very text the read was given,
+  with the range. A write's `syntax` is handed the caller's text, and its `length` the constraint,
+  the count and the bound, and nothing of the octets or the text.
+- `allowMissingPadding`, off unless it is set: base64 or base64url whose last quantum is short of
+  its padding is read as its padded quantum, `TQ` and `TQ=` as `TQ==`, as RFC 9651 and RFC 7515
+  write it. A quantum of one character is still refused, for `LENGTH` with no `=` and for `PADDING`
+  with one, and more `=` than complete the quantum for `TRAILING`. `bytesFormat` refuses it set for
+  base32 or base16 with a `RangeError`, and `bytesOptionViolations` reports it as a `CONFLICT` with
+  `encoding` (ltr8-io/ltr8-bytes#55).
+
+Changed:
+
+- A write is bounded as a read is, 16 MiB of octets by default and up to 128 MiB by `maxLength`,
+  and held to `minLength` and `length`. 1.0.0's `bytesText` was not bounded.
+- Under an exact `length` and no `maxLength`, a text of more than 134,217,728 octets is refused for
+  `MAX_LENGTH` with that bound, by the hub's rule (ltr8-io/ltr8-bytes#58). 1.0.0 refused it for
+  `LENGTH`. A format's `options.maxLength` is 134,217,728 there; 1.0.0's parser held none.
+- `bytesOptionViolations` takes a format's options, `encoding` among them, and an encoding that is
+  none of the four is a `TypeError` from it as from `bytesFormat`.
+- An option of the wrong type, `allowMissingPadding` that is no boolean or a refusal that is no
+  object of two functions, is a `TypeError` from `bytesFormat`.
+
+Removed:
+
+- `parseBytes`, `tryParseBytes`, `isValidBytes`, `bytesRefusal` and `bytesText`.
+- `bytesParser`, `BytesParser` and `BytesParserOptions`, with a parser's `parse`, `tryParse`,
+  `isValid`, `refusal`, `violation`, `encoding` and `options`.
+- `BytesRefusal`, `BytesSyntaxRefusal` and `BytesConstraintRefusal`, the refusal as data: the
+  error states the same.
+
+The errors, `BytesSyntaxError` and `BytesConstraintError`, their reasons and constraints,
+`BytesParserError` and `isBytesParserError` are unchanged.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads and writes the base encodings of RFC 4648: base64, base64url, base32 and
