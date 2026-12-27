@@ -28,9 +28,11 @@ Added:
   answers the text as given where the format reads it and refuses it as a read does. `isWritable`,
   `isWritableParts` and `isWritableString` say whether a write would succeed, and never throw for
   the value they are given, but what the caller's own code throws: each answers `false` for what
-  is no `Uint8Array` or no string. A check and a write read a `Uint8Array` once, through the
-  host's own accessors, so a subclass's `length` or `byteOffset` getter is never asked. A range
-  bound of `null` is a `RangeError`: only `undefined` is absent.
+  is no `Uint8Array` or no string, a proxy and an `Array` among them. A check and a write read a
+  `Uint8Array` once, through the host's own `%TypedArray%` accessors, so a subclass's `length`,
+  `byteOffset`, `subarray`, species or iterator is never asked. A view over a detached buffer, or
+  out of its buffer's bounds, holds no octets, as 1.0.0 read it. A range bound of `null` is a
+  `RangeError`: only `undefined` is absent.
 - `BytesReadRefusal` and `BytesWriteRefusal`, whose functions answer what a refused read or write
   throws, and `BYTES_READ_REFUSAL` and `BYTES_WRITE_REFUSAL`, the library's own. Each is handed the
   format that refused. A read's `syntax` and `length` are handed the very text the read was given,
@@ -53,7 +55,9 @@ Changed:
 - `bytesOptionViolations` takes a format's options, `encoding` among them, and an encoding that is
   none of the four is a `TypeError` from it as from `bytesFormat`.
 - An option of the wrong type, `allowMissingPadding` that is no boolean or a refusal that is no
-  object of two functions, is a `TypeError` from `bytesFormat`.
+  object of two functions, is a `TypeError` from `bytesFormat`. Each option is read once, and a
+  refusal's methods once, where the format is made; each method is called with the caller's
+  object as `this`, and one changed after changes nothing.
 
 Removed:
 

@@ -727,7 +727,8 @@ function given(options: BytesFormatOptions): Given {
     // Adding 0 makes the zero written -0 the zero every other is.
     lengths[option] = value + 0;
   }
-  const encoding = options.encoding === undefined ? 'BASE64' : checkedEncoding(options.encoding);
+  const given: unknown = options.encoding;
+  const encoding = given === undefined ? 'BASE64' : checkedEncoding(given as BytesEncoding);
   const allow: unknown = options.allowMissingPadding;
   if (allow !== undefined && typeof allow !== 'boolean') {
     throw new TypeError('allowMissingPadding must be a boolean');
@@ -741,23 +742,33 @@ function given(options: BytesFormatOptions): Given {
   };
 }
 
-/** A refusal given, checked to be an object of a function for each method, or the library's. */
+/**
+ * A refusal given, or the library's, as the format keeps it: each method read once from the
+ * caller's object, where the format is made, checked to be a function, and held in a frozen record
+ * that calls it with the caller's object as `this`. A getter of a method, or a method changed
+ * after, changes nothing.
+ */
 function refusal<R extends BytesReadRefusal | BytesWriteRefusal>(
   given: R | undefined,
   library: R,
   name: string,
 ): R {
-  if (given === undefined) {
-    return library;
+  // Only `undefined` is an absent refusal: `null` is no object, and is refused below.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+  const object: unknown = given === undefined ? library : given;
+  const refused = () =>
+    new TypeError(`${name} must be an object whose syntax and length are functions`);
+  if (typeof object !== 'object' || object === null) {
+    throw refused();
   }
-  const object: unknown = given;
-  if (
-    typeof object !== 'object' ||
-    object === null ||
-    typeof (object as Partial<R>).syntax !== 'function' ||
-    typeof (object as Partial<R>).length !== 'function'
-  ) {
-    throw new TypeError(`${name} must be an object whose syntax and length are functions`);
+  const record: Record<string, (...args: readonly unknown[]) => unknown> = {};
+  for (const method of ['syntax', 'length']) {
+    const fn: unknown = Reflect.get(object, method);
+    if (typeof fn !== 'function') {
+      throw refused();
+    }
+    record[method] = (...args: readonly unknown[]): unknown =>
+      Reflect.apply(fn as (...args: readonly unknown[]) => unknown, object, args);
   }
-  return given;
+  return Object.freeze(record) as unknown as R;
 }

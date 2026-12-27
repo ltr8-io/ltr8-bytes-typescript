@@ -42,15 +42,20 @@ const LENGTH = intrinsic('length');
 /**
  * A snapshot of a value given as octets: where it is a `Uint8Array`, a plain `Uint8Array` over the
  * same memory, its buffer, offset and length read once through the host's own accessors; and
- * otherwise `undefined`. A check and a write judge and spell the snapshot alone.
+ * otherwise `undefined`. A view of length 0 is a new empty array: so is a view over a detached
+ * buffer, and one out of its buffer's bounds, whose length the host answers 0, and over whose
+ * buffer no view can be made. A check and a write judge and spell the snapshot alone.
  */
 export function octetsOf(octets: unknown): Uint8Array | undefined {
   if (!isOctets(octets)) {
     return undefined;
   }
+  const length = LENGTH.call(octets) as number;
+  if (length === 0) {
+    return new Uint8Array(0);
+  }
   const buffer = BUFFER.call(octets) as ArrayBufferLike;
   const offset = BYTE_OFFSET.call(octets) as number;
-  const length = LENGTH.call(octets) as number;
   return new Uint8Array(buffer, offset, length);
 }
 

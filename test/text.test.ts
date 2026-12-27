@@ -1,6 +1,15 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { BYTES_ENCODINGS, bytesFormat, STANDARD_BYTES_FORMAT } from '../src/index.js';
+import {
+  BYTES_ENCODINGS,
+  BYTES_READ_REFUSAL,
+  BYTES_WRITE_REFUSAL,
+  BytesConstraintError,
+  bytesFormat,
+  STANDARD_BYTES_FORMAT,
+  type BytesFormat,
+  type BytesReadRefusal,
+} from '../src/index.js';
 import { drawnOctets, formatOf, hex, QUANTUM, referenceText, seeded } from './support.js';
 
 /**
@@ -224,5 +233,190 @@ describe('the fix round', () => {
       expect(run).toThrow(RangeError);
     }
     expect([...format.read('TWFu', undefined, undefined)]).toStrictEqual([77, 97, 110]);
+  });
+});
+
+/** What a call answers, or the kind and message of what it throws. */
+function answerOf(run: () => unknown): unknown {
+  try {
+    const answer = run();
+    return answer instanceof Uint8Array ? [...answer] : answer;
+  } catch (error) {
+    return error instanceof Error ? `${error.name}: ${error.message}` : error;
+  }
+}
+
+/** An object whose `name` answers each of `values` in turn, the last again after them. */
+function turning<T extends object>(base: T, name: string, values: readonly unknown[]): T {
+  let asked = 0;
+  return Object.defineProperty({ ...base }, name, {
+    enumerable: true,
+    get: () => values[Math.min(asked++, values.length - 1)],
+  });
+}
+
+/** A view of three octets over a buffer since detached by `transfer`, and one by a clone. */
+function detachedViews(): readonly Uint8Array[] {
+  const transferred = new Uint8Array(new ArrayBuffer(3));
+  (transferred.buffer as unknown as { transfer(): ArrayBuffer }).transfer();
+  const cloned = new Uint8Array(Uint8Array.of(0, 77, 97, 110).buffer, 1, 3);
+  structuredClone(cloned.buffer, { transfer: [cloned.buffer] });
+  return [transferred, cloned];
+}
+
+/** A view of four octets at offset 4 of a resizable buffer since shrunk to 2. */
+function outOfBoundsView(): Uint8Array {
+  const Resizable = ArrayBuffer as unknown as new (
+    length: number,
+    options: { readonly maxByteLength: number },
+  ) => ArrayBuffer & { resize(length: number): void };
+  const buffer = new Resizable(8, { maxByteLength: 8 });
+  const view = new Uint8Array(buffer, 4, 4);
+  buffer.resize(2);
+  return view;
+}
+
+describe('the second fix round', () => {
+  it('a view over a detached buffer, or out of bounds, holds no octets, and no check throws', () => {
+    for (const none of [...detachedViews(), outOfBoundsView()]) {
+      expect(none.length).toBe(0);
+      for (const encoding of BYTES_ENCODINGS) {
+        const format = formatOf(encoding);
+        expect(format.isWritable(none)).toBe(true);
+        expect(format.isWritableParts(none, 0, 0)).toBe(true);
+        // A range past its end is no range of it, as of any view.
+        expect(() => format.isWritableParts(none, 0, 1)).toThrow(RangeError);
+        expect(format.write(none)).toBe('');
+        expect(format.writeParts(none, 0, 0)).toBe('');
+        expect(() => format.writeParts(none, 0, 1)).toThrow(RangeError);
+      }
+      const three = bytesFormat({ length: 3 });
+      expect(three.isWritable(none)).toBe(false);
+      expect(() => three.write(none)).toThrow(BytesConstraintError);
+      expect(answerOf(() => three.write(none))).toBe(
+        answerOf(() => three.write(new Uint8Array(0))),
+      );
+    }
+  });
+
+  it("a subclass's length, subarray, species and iterator are not used", () => {
+    class Lying extends Uint8Array {
+      static get [Symbol.species]() {
+        return Array;
+      }
+      override get length(): number {
+        return 1;
+      }
+      override subarray(): Uint8Array<ArrayBuffer> {
+        return Uint8Array.of(1, 2, 3);
+      }
+      override [Symbol.iterator](): ArrayIterator<number> {
+        return [1, 2, 3][Symbol.iterator]();
+      }
+    }
+    const lying = new Lying([77, 97, 110, 0]);
+    const format = formatOf('BASE64');
+    expect(format.write(lying)).toBe(format.write(Uint8Array.of(77, 97, 110, 0)));
+    expect(format.writeParts(lying, 0, 3)).toBe('TWFu');
+    expect(format.isWritableParts(lying, 0, 4)).toBe(true);
+    expect(bytesFormat({ maxLength: 3 }).isWritable(lying)).toBe(false);
+  });
+
+  it('an Array given as octets, or a revoked proxy, is no Uint8Array', () => {
+    const { proxy, revoke } = Proxy.revocable(new Uint8Array(3), {});
+    revoke();
+    const sparse: number[] = [77];
+    sparse[2] = 110;
+    class Octets extends Array<number> {}
+    const own = Object.assign([77, 97, 110], {
+      [Symbol.iterator]: () => [1][Symbol.iterator](),
+    });
+    for (const notOctets of [proxy, sparse, Octets.of(77, 97, 110), own, [77, 97, 110]]) {
+      const given = notOctets as unknown as Uint8Array;
+      expect(STANDARD_BYTES_FORMAT.isWritable(given)).toBe(false);
+      expect(STANDARD_BYTES_FORMAT.isWritableParts(given, 0, 0)).toBe(false);
+      expect(() => STANDARD_BYTES_FORMAT.write(given)).toThrow(TypeError);
+      expect(() => STANDARD_BYTES_FORMAT.writeParts(given, 0, 1)).toThrow(TypeError);
+    }
+  });
+
+  it('a factory reads each option once, and builds the format of the first value it read', () => {
+    const turns: readonly (readonly [string, readonly unknown[]])[] = [
+      ['encoding', ['BASE16', 'BASE64']],
+      ['encoding', ['BASE32', 'nothing']],
+      ['encoding', ['nothing', 'BASE32']],
+      ['length', [3, 4]],
+      ['length', [3, 0.5]],
+      ['minLength', [2, 9]],
+      ['maxLength', [4, 1 << 30]],
+      ['maxLength', [1 << 30, 4]],
+      ['allowMissingPadding', [true, false]],
+      ['allowMissingPadding', [false, 'yes']],
+      ['readRefusal', [BYTES_READ_REFUSAL, null]],
+      ['writeRefusal', [BYTES_WRITE_REFUSAL, {}]],
+    ];
+    const asks = [
+      (format: BytesFormat) => format.isValid('TWE'),
+      (format: BytesFormat) => format.isValid('4D616E'),
+      (format: BytesFormat) => format.tryRead('TWFu'),
+      (format: BytesFormat) => format.isWritable(Uint8Array.of(77, 97, 110)),
+      (format: BytesFormat) => format.write(Uint8Array.of(77, 97, 110)),
+      (format: BytesFormat) => format.write(Uint8Array.of(77)),
+    ];
+    for (const [name, values] of turns) {
+      const built = answerOf(() => bytesFormat(turning({}, name, values)));
+      const first = answerOf(() => bytesFormat({ [name]: values[0] }));
+      if (typeof first === 'string') {
+        expect(built, name).toBe(first);
+        continue;
+      }
+      const made = built as BytesFormat;
+      const expected = first as BytesFormat;
+      expect(made.options, name).toStrictEqual(expected.options);
+      expect(
+        asks.map((ask) => answerOf(() => ask(made))),
+        `${name} ${String(values[0])}`,
+      ).toStrictEqual(asks.map((ask) => answerOf(() => ask(expected))));
+    }
+  });
+
+  it('a refusal method reassigned after the format is made changes nothing', () => {
+    const mine = { ...BYTES_READ_REFUSAL, syntax: () => new SyntaxError('first') };
+    const format = bytesFormat({ readRefusal: mine });
+    mine.syntax = () => new SyntaxError('second');
+    expect(() => format.read('!')).toThrow('first');
+    const write = { ...BYTES_WRITE_REFUSAL, length: () => new RangeError('first') };
+    const writer = bytesFormat({ maxLength: 1, writeRefusal: write });
+    write.length = () => new RangeError('second');
+    expect(() => writer.write(Uint8Array.of(1, 2))).toThrow('first');
+  });
+
+  it('a refusal whose method is a getter answering two functions keeps the first', () => {
+    const readRefusal = turning({ ...BYTES_READ_REFUSAL }, 'syntax', [
+      () => new SyntaxError('first'),
+      () => new SyntaxError('second'),
+    ]);
+    const format = bytesFormat({ readRefusal });
+    expect(() => format.read('!')).toThrow('first');
+    expect(() => format.read('?')).toThrow('first');
+    const notAFunction = turning({ ...BYTES_READ_REFUSAL }, 'length', [1, () => new Error()]);
+    expect(() => bytesFormat({ readRefusal: notAFunction })).toThrow(TypeError);
+  });
+
+  it("a refusal's method is called with the caller's object as this", () => {
+    const seen: unknown[] = [];
+    const readRefusal: BytesReadRefusal & { readonly mark: string } = {
+      ...BYTES_READ_REFUSAL,
+      mark: 'mine',
+      syntax(this: unknown) {
+        seen.push(this);
+        return new SyntaxError('mine');
+      },
+    };
+    expect(() => bytesFormat({ readRefusal }).read('!')).toThrow('mine');
+    expect(seen).toStrictEqual([readRefusal]);
+    expect(() => bytesFormat({ readRefusal: null as unknown as BytesReadRefusal })).toThrow(
+      TypeError,
+    );
   });
 });

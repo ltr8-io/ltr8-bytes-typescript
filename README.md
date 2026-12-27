@@ -250,9 +250,20 @@ A check never throws for the value it is given, but what the caller's own code t
 `isWritable` and `isWritableParts` answer `false` for what is no `Uint8Array`, and
 `isWritableString` for what is no string, where the write of the same throws a `TypeError`. A
 check and a write read a `Uint8Array` once, its buffer, offset and length through the host's own
-accessors, so that what they judge is what they write. A range is `from` and `to`, each a whole
-number or `undefined`, which is absent; `null` is a `RangeError`. A range that is not one throws a `RangeError` from `isWritableParts`, as
-from every read.
+`%TypedArray%` accessors, and each octet by index, so that what they judge is what they write and no
+`length`, `subarray`, species or iterator of a subclass of the caller's is used. A view over a
+detached buffer, and one out of its buffer's bounds, hold no octets, as a view of length 0 does,
+and are written as the empty text. A proxy is no `Uint8Array`, a revoked one included, and an
+`Array` of numbers is none either: a check answers `false` for each and a write throws a
+`TypeError`.
+
+A range is `from` and `to`, each a whole number or `undefined`, which is absent; `null` is a
+`RangeError`. A range that is not one throws a `RangeError` from `isWritableParts`, as from every
+read.
+
+Each option is read once, where the format is made, and `format.options` states what was read. A
+refusal's methods are read once at the same place, and called with the caller's object as `this`; a
+method changed after, or a getter that answers another function, changes nothing of the format.
 
 Every figure is a `number`, since every value one can take is a safe integer: an index, `from` and
 `to`, a count of octets and a bound, the greatest a `maxLength` of 134,217,728. No figure is a
