@@ -1,9 +1,30 @@
-import { BytesConstraintError, BytesSyntaxError, type BytesEncoding } from '../src/index.js';
+import {
+  BytesConstraintError,
+  bytesFormat,
+  BytesSyntaxError,
+  type BytesEncoding,
+  type BytesFormat,
+} from '../src/index.js';
 
 /**
  * What the tests of the library share: each encoding's alphabet, a second reading and writing of
  * RFC 4648 that shares nothing with the library's, and a source of the same texts on every run.
  */
+
+const FORMATS = new Map<BytesEncoding, BytesFormat>();
+
+/**
+ * The format of `encoding` with no other option set, made once: what a read of the encoding with
+ * no bound but the default is asked of.
+ */
+export function formatOf(encoding: BytesEncoding): BytesFormat {
+  let format = FORMATS.get(encoding);
+  if (format === undefined) {
+    format = bytesFormat({ encoding });
+    FORMATS.set(encoding, format);
+  }
+  return format;
+}
 
 /** The characters each encoding reads, base16's in both cases. */
 export const ALPHABET: Readonly<Record<BytesEncoding, string>> = {
@@ -159,12 +180,14 @@ export function shown(text: string): string {
 }
 
 /**
- * What a read came to, as one string: the octets in hexadecimal, a syntax refusal's reason and
- * its index where it names one, or a constraint refusal's constraint and count. Any other error is thrown on.
+ * What a read or a write came to, as one string: the octets in hexadecimal, or the text or value
+ * as it is, a syntax refusal's reason and its index where it names one, or a constraint refusal's
+ * constraint and count. Any other error is thrown on.
  */
-export function outcome(read: () => Uint8Array): string {
+export function outcome(read: () => unknown): string {
   try {
-    return hex(read());
+    const answer = read();
+    return answer instanceof Uint8Array ? hex(answer) : String(answer);
   } catch (e) {
     if (e instanceof BytesSyntaxError) {
       return e.index === undefined ? e.reason : `${e.reason} ${String(e.index)}`;
@@ -174,4 +197,44 @@ export function outcome(read: () => Uint8Array): string {
     }
     throw e;
   }
+}
+
+/** What a refused read or write states, as plain data: why and where, or which bound and figures. */
+export type Stated =
+  | { readonly reason: string; readonly index?: number }
+  | { readonly constraint: string; readonly count: number; readonly bound?: number };
+
+/**
+ * What the library's error thrown by `run` states, as plain data, or `undefined` where nothing is
+ * thrown: the reason and the index where there is one, or the constraint, the count and the bound.
+ * Any other error is thrown on.
+ */
+export function stated(run: () => unknown): Stated | undefined {
+  try {
+    run();
+  } catch (e) {
+    if (e instanceof BytesSyntaxError) {
+      return e.index === undefined ? { reason: e.reason } : { reason: e.reason, index: e.index };
+    }
+    if (e instanceof BytesConstraintError) {
+      return e.bound === undefined
+        ? { constraint: e.constraint, count: e.count }
+        : { constraint: e.constraint, count: e.count, bound: e.bound };
+    }
+    throw e;
+  }
+  return undefined;
+}
+
+/**
+ * Why `format`'s read refuses `text`, or the range of it, as the error it throws states it, or
+ * `undefined` where it reads it. Anything else it throws is thrown.
+ */
+export function refusalOf(
+  format: BytesFormat,
+  text: string,
+  from?: number,
+  to?: number,
+): Stated | undefined {
+  return stated(() => format.read(text, from, to));
 }

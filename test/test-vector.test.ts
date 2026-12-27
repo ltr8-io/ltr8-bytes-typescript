@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bytesText, parseBytes, type BytesEncoding } from '../src/index.js';
+import { type BytesEncoding } from '../src/index.js';
+import { formatOf } from './support.js';
 
 /**
  * The test vectors of RFC 4648, section 10, both ways, for every encoding. Base64url's are
@@ -11,8 +12,8 @@ function ascii(text: string): Uint8Array {
 }
 
 function bothWays(encoding: BytesEncoding, octets: string, text: string): void {
-  expect(Array.from(parseBytes(text, encoding))).toEqual(Array.from(ascii(octets)));
-  expect(bytesText(ascii(octets), encoding)).toBe(text);
+  expect(Array.from(formatOf(encoding).read(text))).toEqual(Array.from(ascii(octets)));
+  expect(formatOf(encoding).write(ascii(octets))).toBe(text);
 }
 
 describe('the test vectors of RFC 4648', () => {
@@ -50,7 +51,7 @@ describe('the test vectors of RFC 4648', () => {
     ['fooba', '666F6F6261'],
     ['foobar', '666F6F626172'],
   ])('base16 of %j is %j, written in lower case', (octets, text) => {
-    expect(Array.from(parseBytes(text, 'BASE16'))).toEqual(Array.from(ascii(octets)));
-    expect(bytesText(ascii(octets), 'BASE16')).toBe(text.toLowerCase());
+    expect(Array.from(formatOf('BASE16').read(text))).toEqual(Array.from(ascii(octets)));
+    expect(formatOf('BASE16').write(ascii(octets))).toBe(text.toLowerCase());
   });
 });

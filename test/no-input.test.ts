@@ -1,19 +1,22 @@
 import { codePointLength } from '@ltr8/unicode-units';
 import { describe, expect, it } from 'vitest';
 import {
+  bytesFormat,
   bytesOptionViolations,
-  bytesParser,
-  bytesRefusal,
-  bytesText,
   BytesConstraintError,
   BytesSyntaxError,
-  isValidBytes,
-  parseBytes,
-  tryParseBytes,
   type BytesEncoding,
-  type BytesRefusal,
 } from '../src/index.js';
-import { below, drawnText, POOL, seeded } from './support.js';
+import {
+  below,
+  drawnText,
+  formatOf,
+  POOL,
+  refusalOf,
+  seeded,
+  type Stated,
+  stated,
+} from './support.js';
 
 /**
  * A refusal holds nothing of the input: no character, no quotation, no field of the text and no
@@ -70,7 +73,7 @@ const S32 = SECRET.BASE32;
 const S16 = SECRET.BASE16;
 
 /** Each kind of refusal of a text, the secret where it is found and around it. */
-const REFUSED: readonly (readonly [BytesEncoding, string, BytesRefusal])[] = [
+const REFUSED: readonly (readonly [BytesEncoding, string, Stated])[] = [
   ['BASE64', `${S64}Q`, { reason: 'LENGTH' }],
   ['BASE64', `${S64.slice(0, 6)}!${S64.slice(6)}AAA`, { reason: 'CHARACTER', index: 6 }],
   ['BASE64', `${S64.slice(0, 9)}===${S64.slice(9)}A`, { reason: 'PADDING', index: 9 }],
@@ -93,7 +96,7 @@ const REFUSED: readonly (readonly [BytesEncoding, string, BytesRefusal])[] = [
 ];
 
 /** The keys of a refusal as data and of the error that states it, by what refused the text. */
-function keysOf(refusal: BytesRefusal): { data: string[]; error: string[] } {
+function keysOf(refusal: Stated): { data: string[]; error: string[] } {
   if ('constraint' in refusal) {
     return {
       data: ['bound', 'constraint', 'count'],
@@ -108,8 +111,8 @@ function keysOf(refusal: BytesRefusal): { data: string[]; error: string[] } {
 function expectHoldsNothing(
   secret: string,
   read: () => unknown,
-  refusal: BytesRefusal | undefined,
-  expected: BytesRefusal,
+  refusal: Stated | undefined,
+  expected: Stated,
 ): Error {
   expect(refusal).toEqual(expected);
   const data = refusal ?? expected;
@@ -130,22 +133,48 @@ function expectHoldsNothing(
 describe('a refused text', () => {
   it.each(REFUSED)('in %s, %j, holds nothing of it', (encoding, text, expected) => {
     const secret = SECRET[encoding];
-    expect(tryParseBytes(text, encoding)).toBeUndefined();
-    expect(isValidBytes(text, encoding)).toBe(false);
+    expect(formatOf(encoding).tryRead(text)).toBeUndefined();
+    expect(formatOf(encoding).isValid(text)).toBe(false);
     const bare = expectHoldsNothing(
       secret,
-      () => parseBytes(text, encoding),
-      bytesRefusal(text, encoding),
+      () => formatOf(encoding).read(text),
+      refusalOf(formatOf(encoding), text),
       expected,
     );
-    const parser = bytesParser(encoding, { minLength: 1, maxLength: 64 });
+    const format = bytesFormat({ encoding: encoding, minLength: 1, maxLength: 64 });
     const made = expectHoldsNothing(
       secret,
-      () => parser.parse(text),
-      parser.refusal(text),
+      () => format.read(text),
+      refusalOf(format, text),
       expected,
     );
     expect(made.message).toBe(bare.message);
+    for (const run of [
+      () => format.readString(text),
+      () => format.readValue(text, () => 0),
+      () => format.writeString(text),
+    ]) {
+      expect(expectHoldsNothing(secret, run, stated(run), expected).message).toBe(bare.message);
+    }
+    const larger = `${secret}${text}${secret}`;
+    const ranged = (): unknown => format.read(larger, secret.length, secret.length + text.length);
+    const shifted =
+      'index' in expected ? { ...expected, index: expected.index + secret.length } : expected;
+    expectHoldsNothing(secret, ranged, stated(ranged), shifted);
+  });
+
+  it('under allowMissingPadding, holds nothing of it', () => {
+    const format = bytesFormat({ allowMissingPadding: true });
+    for (const [text, expected] of [
+      [`${S64}T`, { reason: 'LENGTH' }],
+      [`${S64}T=`, { reason: 'PADDING', index: 13 }],
+      [`${S64}TQ===`, { reason: 'TRAILING', index: 16 }],
+      [`${S64}TQ=A`, { reason: 'PADDING', index: 14 }],
+    ] as const) {
+      expectHoldsNothing(S64, () => format.read(text), refusalOf(format, text), expected);
+      const write = (): unknown => format.writeString(text);
+      expectHoldsNothing(S64, write, stated(write), expected);
+    }
   });
 
   it('says the same of every text refused alike', () => {
@@ -156,12 +185,12 @@ describe('a refused text', () => {
       const encoding = (['BASE64', 'BASE64URL', 'BASE32', 'BASE16'] as const)[below(random, 4)];
       if (encoding === undefined) continue;
       const text = drawnText(random, below(random, 13), POOL);
-      const refusal = bytesRefusal(text, encoding);
+      const refusal = refusalOf(formatOf(encoding), text);
       if (refusal === undefined) continue;
       refused++;
       const key = `${encoding} ${JSON.stringify(refusal)} ${String(codePointLength(text))}`;
       const seen = messages.get(key) ?? new Set<string>();
-      seen.add(thrown(() => parseBytes(text, encoding)).message);
+      seen.add(thrown(() => formatOf(encoding).read(text)).message);
       messages.set(key, seen);
     }
     expect(refused).toBeGreaterThan(15000);
@@ -186,12 +215,32 @@ describe('a refused number of octets', () => {
     ],
     [{ length: 32 }, { constraint: 'LENGTH', count: 18, bound: 32 }, '18 octets are not length 32'],
   ] as const)('by %j holds nothing of the text', (options, expected, message) => {
-    const parser = bytesParser('BASE64', options);
-    const error = expectHoldsNothing(S64, () => parser.parse(text), parser.refusal(text), expected);
+    const format = bytesFormat({ encoding: 'BASE64', ...options });
+    const error = expectHoldsNothing(
+      S64,
+      () => format.read(text),
+      refusalOf(format, text),
+      expected,
+    );
     expect(error.message).toBe(message);
     // The text need not be of the encoding: its number is judged first.
     const broken = `${text.slice(0, 7)}!${text.slice(8)}`;
-    expectHoldsNothing(S64, () => parser.parse(broken), parser.refusal(broken), expected);
+    expectHoldsNothing(S64, () => format.read(broken), refusalOf(format, broken), expected);
+  });
+
+  it('written holds nothing of the octets', () => {
+    const octets = formatOf('BASE64').read(`${S64}${S64}`);
+    const format = bytesFormat({ maxLength: 4 });
+    const expected = { constraint: 'MAX_LENGTH', count: 18, bound: 4 } as const;
+    for (const run of [
+      () => format.write(octets),
+      () => format.writeParts(octets, 0, octets.length),
+    ]) {
+      const error = expectHoldsNothing(S64, run, stated(run), expected);
+      expect(error.message).toBe('18 octets are more than maxLength 4');
+      const shown = Array.from(octets, (octet) => octet.toString(16).padStart(2, '0')).join('');
+      expectNothingOf(shown, said(error));
+    }
   });
 
   it('past the default bound holds nothing of the text', () => {
@@ -199,8 +248,8 @@ describe('a refused number of octets', () => {
     const expected = { constraint: 'MAX_LENGTH', count: 16777224, bound: 16777216 } as const;
     const error = expectHoldsNothing(
       S64,
-      () => parseBytes(long, 'BASE64'),
-      bytesRefusal(long, 'BASE64'),
+      () => formatOf('BASE64').read(long),
+      refusalOf(formatOf('BASE64'), long),
       expected,
     );
     expect(error.message).toBe('16777224 octets are more than maxLength 16777216');
@@ -209,14 +258,32 @@ describe('a refused number of octets', () => {
 
 describe('an error of a call that cannot be answered', () => {
   const calls: readonly (readonly [string, () => unknown])[] = [
-    ['parseBytes of a text that is no string', () => parseBytes([S64] as never, 'BASE64')],
-    ['parseBytes in no encoding', () => parseBytes(S64, S64 as BytesEncoding)],
-    ['bytesRefusal of a text that is no string', () => bytesRefusal([S64] as never, 'BASE64')],
-    ['bytesText of octets that are no Uint8Array', () => bytesText([S64] as never, 'BASE64')],
-    ['bytesParser of options that admit nothing', () => bytesParser('BASE64', { length: -1 })],
-    ['bytesParser of options that are no integer', () => bytesParser('BASE64', { length: 0.5 })],
+    ['a read of a text that is no string', () => formatOf('BASE64').read([S64] as never)],
+    ['a format in no encoding', () => bytesFormat({ encoding: S64 as BytesEncoding })],
+    [
+      'a read of the text as given that is no string',
+      () => formatOf('BASE64').readString([S64] as never),
+    ],
+    ['a write of octets that are no Uint8Array', () => formatOf('BASE64').write([S64] as never)],
+    ['a write of a text that is no string', () => formatOf('BASE64').writeString([S64] as never)],
+    ['a read of a range that is none', () => formatOf('BASE64').read(S64, 0, S64.length + 1)],
+    [
+      'a read with a value function that is none',
+      () => formatOf('BASE64').readValue(S64, S64 as never),
+    ],
+    [
+      'a format of options that admit nothing',
+      () => bytesFormat({ encoding: 'BASE64', length: -1 }),
+    ],
+    [
+      'a format of options that are no integer',
+      () => bytesFormat({ encoding: 'BASE64', length: 0.5 }),
+    ],
+    [
+      'a format of allowMissingPadding that is no boolean',
+      () => bytesFormat({ allowMissingPadding: S64 as never }),
+    ],
     ['bytesOptionViolations of no object', () => bytesOptionViolations(S64)],
-    ['a parser of a text that is no string', () => bytesParser('BASE16').parse([S64] as never)],
   ];
 
   it.each(calls)('of %s holds nothing of what it was given, and no cause', (_name, call) => {

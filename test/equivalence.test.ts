@@ -1,19 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BYTES_ENCODINGS,
-  BytesSyntaxError,
-  bytesText,
-  isValidBytes,
-  parseBytes,
-  tryParseBytes,
-  type BytesEncoding,
-} from '../src/index.js';
+import { BYTES_ENCODINGS, BytesSyntaxError, type BytesEncoding } from '../src/index.js';
 import {
   ALPHABET,
   below,
   characters,
   drawnOctets,
   drawnText,
+  formatOf,
   hex,
   POOL,
   QUANTUM,
@@ -112,16 +105,16 @@ function assertSameRead(encoding: BytesEncoding, text: string): void {
   let read: Uint8Array | undefined;
   let refused: BytesSyntaxError | undefined;
   try {
-    read = parseBytes(text, encoding);
+    read = formatOf(encoding).read(text);
   } catch (e) {
     if (!(e instanceof BytesSyntaxError)) {
       throw e;
     }
     refused = e;
   }
-  const tried = tryParseBytes(text, encoding);
+  const tried = formatOf(encoding).tryRead(text);
   if (expected === undefined) {
-    if (read !== undefined || tried !== undefined || isValidBytes(text, encoding)) {
+    if (read !== undefined || tried !== undefined || formatOf(encoding).isValid(text)) {
       expect.fail(`${label} is read, and is not of the encoding`);
     }
     if (refused !== undefined && !bornOut(encoding, text, refused)) {
@@ -129,7 +122,7 @@ function assertSameRead(encoding: BytesEncoding, text: string): void {
     }
     return;
   }
-  if (read === undefined || tried === undefined || !isValidBytes(text, encoding)) {
+  if (read === undefined || tried === undefined || !formatOf(encoding).isValid(text)) {
     expect.fail(`${label} is refused, and is of the encoding`);
   }
   if (hex(read) !== hex(expected) || hex(tried) !== hex(expected)) {
@@ -310,7 +303,7 @@ describe('a write of any octets', () => {
     for (let count = 0; count <= 64; count++) {
       for (let n = 0; n < 50; n++) {
         const octets = drawnOctets(random, count);
-        expect(bytesText(octets, encoding)).toBe(referenceText(octets, encoding));
+        expect(formatOf(encoding).write(octets)).toBe(referenceText(octets, encoding));
       }
     }
   });

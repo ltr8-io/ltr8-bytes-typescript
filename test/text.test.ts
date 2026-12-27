@@ -1,14 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import {
-  BYTES_ENCODINGS,
-  bytesParser,
-  bytesText,
-  isValidBytes,
-  parseBytes,
-  tryParseBytes,
-} from '../src/index.js';
-import { drawnOctets, hex, QUANTUM, referenceText, seeded } from './support.js';
+import { BYTES_ENCODINGS, bytesFormat, STANDARD_BYTES_FORMAT } from '../src/index.js';
+import { drawnOctets, formatOf, hex, QUANTUM, referenceText, seeded } from './support.js';
 
 /**
  * Octets written and read back to themselves, in the case and with the padding each encoding
@@ -20,21 +13,24 @@ describe('octets written as text', () => {
     for (let count = 0; count <= 64; count++) {
       for (let n = 0; n < 40; n++) {
         const octets = drawnOctets(random, count);
-        const text = bytesText(octets, encoding);
+        const text = formatOf(encoding).write(octets);
         expect(text.length % QUANTUM[encoding]).toBe(0);
         expect(text).toBe(referenceText(octets, encoding));
-        expect(hex(parseBytes(text, encoding))).toBe(hex(octets));
-        expect(hex(bytesParser(encoding).parse(text))).toBe(hex(octets));
-        expect(isValidBytes(text, encoding)).toBe(true);
+        expect(hex(formatOf(encoding).read(text))).toBe(hex(octets));
+        expect(hex(formatOf(encoding).readValue(text, (o, f, t) => o.subarray(f, t)))).toBe(
+          hex(octets),
+        );
+        expect(formatOf(encoding).readString(text)).toBe(text);
+        expect(formatOf(encoding).isValid(text)).toBe(true);
       }
     }
   });
 
   it.each(BYTES_ENCODINGS)('in %s, each single octet is written as the RFC lays it', (encoding) => {
     for (let octet = 0; octet < 256; octet++) {
-      const text = bytesText(Uint8Array.of(octet), encoding);
+      const text = formatOf(encoding).write(Uint8Array.of(octet));
       expect(text).toBe(referenceText(Uint8Array.of(octet), encoding));
-      expect(Array.from(parseBytes(text, encoding))).toEqual([octet]);
+      expect(Array.from(formatOf(encoding).read(text))).toEqual([octet]);
     }
   });
 
@@ -43,62 +39,65 @@ describe('octets written as text', () => {
     const random = seeded(97);
     for (const count of [5_999, 6_000, 6_001, 6_002, 6_004, 11_999, 12_000, 12_003, 40_007]) {
       const octets = drawnOctets(random, count);
-      const text = bytesText(octets, encoding);
+      const text = formatOf(encoding).write(octets);
       expect(text === referenceText(octets, encoding)).toBe(true);
-      expect(hex(parseBytes(text, encoding)) === hex(octets)).toBe(true);
+      expect(hex(formatOf(encoding).read(text)) === hex(octets)).toBe(true);
     }
   });
 
   it('base32 and base16 are written in their own case', () => {
     const octets = Uint8Array.of(0xde, 0xad, 0xbe, 0xef);
-    expect(bytesText(octets, 'BASE16')).toBe('deadbeef');
-    expect(bytesText(octets, 'BASE32')).toBe('32W353Y=');
-    expect(bytesText(octets, 'BASE64')).toBe('3q2+7w==');
-    expect(bytesText(octets, 'BASE64URL')).toBe('3q2-7w==');
+    expect(formatOf('BASE16').write(octets)).toBe('deadbeef');
+    expect(formatOf('BASE32').write(octets)).toBe('32W353Y=');
+    expect(formatOf('BASE64').write(octets)).toBe('3q2+7w==');
+    expect(formatOf('BASE64URL').write(octets)).toBe('3q2-7w==');
   });
 
   it('base16 is read in either case, mixed included', () => {
-    expect(hex(parseBytes('DEADBEEF', 'BASE16'))).toBe('deadbeef');
-    expect(hex(parseBytes('DeAdBeEf', 'BASE16'))).toBe('deadbeef');
-    expect(hex(parseBytes('0123456789abcdefABCDEF', 'BASE16'))).toBe('0123456789abcdefabcdef');
+    expect(hex(formatOf('BASE16').read('DEADBEEF'))).toBe('deadbeef');
+    expect(hex(formatOf('BASE16').read('DeAdBeEf'))).toBe('deadbeef');
+    expect(hex(formatOf('BASE16').read('0123456789abcdefABCDEF'))).toBe('0123456789abcdefabcdef');
   });
 
   /** A reader may refuse bits beyond the last whole octet; this one reads and drops them. */
   it('trailing bits that are not zero are read and dropped, and written back as zero', () => {
-    expect(Array.from(parseBytes('TR==', 'BASE64'))).toEqual([0x4d]);
-    expect(bytesText(parseBytes('TR==', 'BASE64'), 'BASE64')).toBe('TQ==');
-    expect(Array.from(parseBytes('TWF=', 'BASE64'))).toEqual([0x4d, 0x61]);
-    expect(Array.from(parseBytes('TR==', 'BASE64URL'))).toEqual([0x4d]);
-    expect(Array.from(parseBytes('MZ======', 'BASE32'))).toEqual([0x66]);
-    expect(bytesText(parseBytes('MZ======', 'BASE32'), 'BASE32')).toBe('MY======');
+    expect(Array.from(formatOf('BASE64').read('TR=='))).toEqual([0x4d]);
+    expect(formatOf('BASE64').write(formatOf('BASE64').read('TR=='))).toBe('TQ==');
+    expect(Array.from(formatOf('BASE64').read('TWF='))).toEqual([0x4d, 0x61]);
+    expect(Array.from(formatOf('BASE64URL').read('TR=='))).toEqual([0x4d]);
+    expect(Array.from(formatOf('BASE32').read('MZ======'))).toEqual([0x66]);
+    expect(formatOf('BASE32').write(formatOf('BASE32').read('MZ======'))).toBe('MY======');
   });
 
   it('the empty text is no octets, and no octets are the empty text', () => {
     for (const encoding of BYTES_ENCODINGS) {
-      expect(parseBytes('', encoding)).toEqual(new Uint8Array(0));
-      expect(bytesText(new Uint8Array(0), encoding)).toBe('');
-      expect(isValidBytes('', encoding)).toBe(true);
+      expect(formatOf(encoding).read('')).toEqual(new Uint8Array(0));
+      expect(formatOf(encoding).write(new Uint8Array(0))).toBe('');
+      expect(formatOf(encoding).isValid('')).toBe(true);
     }
   });
 });
 
 describe('the arrays of a read and of a write', () => {
   it.each(BYTES_ENCODINGS)('in %s, each read returns a new array', (encoding) => {
-    const text = bytesText(Uint8Array.of(1, 2, 3), encoding);
-    const first = parseBytes(text, encoding);
+    const text = formatOf(encoding).write(Uint8Array.of(1, 2, 3));
+    const first = formatOf(encoding).read(text);
     first[0] = 9;
-    expect(Array.from(parseBytes(text, encoding))).toEqual([1, 2, 3]);
-    expect(parseBytes('', encoding)).not.toBe(parseBytes('', encoding));
-    expect(tryParseBytes(text, encoding)).not.toBe(tryParseBytes(text, encoding));
-    const parser = bytesParser(encoding);
-    expect(parser.parse(text)).not.toBe(parser.parse(text));
-    expect(parser.tryParse(text)).not.toBe(parser.tryParse(text));
+    expect(Array.from(formatOf(encoding).read(text))).toEqual([1, 2, 3]);
+    expect(formatOf(encoding).read('')).not.toBe(formatOf(encoding).read(''));
+    expect(formatOf(encoding).tryRead(text)).not.toBe(formatOf(encoding).tryRead(text));
+    const format = bytesFormat({ encoding, minLength: 1 });
+    expect(format.read(text)).not.toBe(format.read(text));
+    expect(format.tryRead(text)).not.toBe(format.tryRead(text));
+    expect(format.readValue(text, (o) => o)).not.toBe(format.readValue(text, (o) => o));
   });
 
   it.each(BYTES_ENCODINGS)(
     'in %s, the array returned is the whole of a buffer of its own',
     (encoding) => {
-      const octets = parseBytes(bytesText(Uint8Array.of(1, 2, 3, 4, 5), encoding), encoding);
+      const octets = formatOf(encoding).read(
+        formatOf(encoding).write(Uint8Array.of(1, 2, 3, 4, 5)),
+      );
       expect(octets).toBeInstanceOf(Uint8Array);
       expect(octets.byteOffset).toBe(0);
       expect(octets.buffer.byteLength).toBe(5);
@@ -107,9 +106,9 @@ describe('the arrays of a read and of a write', () => {
 
   it.each(BYTES_ENCODINGS)('in %s, a write keeps nothing of the array it is given', (encoding) => {
     const octets = Uint8Array.of(0xde, 0xad, 0xbe, 0xef);
-    const text = bytesText(octets, encoding);
+    const text = formatOf(encoding).write(octets);
     octets.fill(0);
-    expect(hex(parseBytes(text, encoding))).toBe('deadbeef');
+    expect(hex(formatOf(encoding).read(text))).toBe('deadbeef');
     expect(Array.from(octets)).toEqual([0, 0, 0, 0]);
   });
 
@@ -120,8 +119,14 @@ describe('the arrays of a read and of a write', () => {
       const buffer = drawnOctets(random, 40);
       for (let from = 0; from <= buffer.length; from += 3) {
         for (let to = from; to <= buffer.length; to += 5) {
-          expect(bytesText(buffer.subarray(from, to), encoding)).toBe(
-            bytesText(buffer.slice(from, to), encoding),
+          const text = formatOf(encoding).write(buffer.slice(from, to));
+          expect(formatOf(encoding).write(buffer.subarray(from, to))).toBe(text);
+          expect(formatOf(encoding).writeParts(buffer, from, to)).toBe(text);
+          // A range of a view counts from the view's start.
+          const view = buffer.subarray(1);
+          const [start, end] = [Math.max(from - 1, 0), Math.max(to - 1, 0)];
+          expect(formatOf(encoding).writeParts(view, start, end)).toBe(
+            formatOf(encoding).write(view.subarray(start, end)),
           );
         }
       }
@@ -139,14 +144,17 @@ describe('the arrays of a read and of a write', () => {
 
   it.each(notArrays)('octets that are %j are refused with a TypeError', (value) => {
     const refused = new TypeError('octets must be a Uint8Array');
-    expect(() => bytesText(value as Uint8Array, 'BASE64')).toThrow(refused);
-    expect(() => bytesParser('BASE64').violation(value as Uint8Array)).toThrow(refused);
+    expect(() => formatOf('BASE64').write(value as Uint8Array)).toThrow(refused);
+    const format = STANDARD_BYTES_FORMAT;
+    expect(() => format.writeParts(value as Uint8Array, 0, 0)).toThrow(refused);
+    expect(() => format.isWritable(value as Uint8Array)).toThrow(refused);
+    expect(() => format.isWritableParts(value as Uint8Array, 0, 0)).toThrow(refused);
   });
 
   it('an array of another realm is refused, and a copy of it is read', () => {
     const foreign = runInNewContext('new Uint8Array([77, 97, 110])') as Uint8Array;
-    expect(() => bytesText(foreign, 'BASE64')).toThrow(TypeError);
-    expect(() => bytesParser('BASE64').violation(foreign)).toThrow(TypeError);
-    expect(bytesText(new Uint8Array(foreign), 'BASE64')).toBe('TWFu');
+    expect(() => formatOf('BASE64').write(foreign)).toThrow(TypeError);
+    expect(() => STANDARD_BYTES_FORMAT.isWritable(foreign)).toThrow(TypeError);
+    expect(formatOf('BASE64').write(new Uint8Array(foreign))).toBe('TWFu');
   });
 });

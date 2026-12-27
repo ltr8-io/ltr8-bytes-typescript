@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   BytesConstraintError,
-  bytesParser,
+  bytesFormat,
   BytesSyntaxError,
-  parseBytes,
   type BytesEncoding,
 } from '../src/index.js';
+import { formatOf } from './support.js';
 
 /**
  * A refusal's message names the encoding, what was wrong, the index and a count, and nothing of
@@ -13,7 +13,7 @@ import {
  */
 function messageOf(text: string, encoding: BytesEncoding): string {
   try {
-    parseBytes(text, encoding);
+    formatOf(encoding).read(text);
   } catch (e) {
     if (e instanceof BytesSyntaxError) {
       return e.message;
@@ -61,9 +61,9 @@ describe('the message of a refusal', () => {
   it('a refused number of octets says how many there are and what refused them', () => {
     const messages: string[] = [];
     for (const read of [
-      () => bytesParser('BASE32', { minLength: 2 }).parse('MY======'),
-      () => bytesParser('BASE16', { maxLength: 4 }).parse('aabbccddee'),
-      () => bytesParser('BASE64', { length: 32 }).parse('TWFu'),
+      () => bytesFormat({ encoding: 'BASE32', minLength: 2 }).read('MY======'),
+      () => bytesFormat({ encoding: 'BASE16', maxLength: 4 }).read('aabbccddee'),
+      () => bytesFormat({ encoding: 'BASE64', length: 32 }).read('TWFu'),
     ]) {
       try {
         read();

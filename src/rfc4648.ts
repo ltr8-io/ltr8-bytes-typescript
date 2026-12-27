@@ -127,36 +127,69 @@ const MOST_PADDING: Readonly<Record<BytesEncoding, number>> = Object.freeze({
 });
 
 /**
- * The octets a text of `size` code points holds by its size and its padding, unread: the whole
- * octets of as many characters of the alphabet, the `=` that end it left out. Of a text of the
- * encoding it is the number read, and of any other it decides alone what a parser's options admit.
+ * The octets the text over `[from, to)`, of `size` code points, holds by its size and its padding,
+ * unread: the whole octets of as many characters of the alphabet, the `=` that end it left out, up
+ * to two in base64. Of a text of the encoding it is the number read, and of any other it decides
+ * alone what a format's options admit.
  */
-export function octetsOfSize(encoding: BytesEncoding, text: string, size: number): number {
+export function octetsOfSize(
+  encoding: BytesEncoding,
+  text: string,
+  from: number,
+  to: number,
+  size: number,
+): number {
   let pads = 0;
-  while (pads < MOST_PADDING[encoding] && text.charCodeAt(text.length - 1 - pads) === PAD) {
+  while (
+    pads < MOST_PADDING[encoding] &&
+    to - 1 - pads >= from &&
+    text.charCodeAt(to - 1 - pads) === PAD
+  ) {
     pads++;
   }
   return Math.floor(((size - pads) * BITS[encoding]) / 8);
 }
 
 /**
- * The octets a valid text holds, known from its length and its padding alone, or -1 where its
- * length, or base32's run of padding, already refuses it: the size of the array a read makes.
+ * Whether a text of `size` characters, which ends before `to`, is of a length the encoding reads:
+ * a whole number of quanta, or where padding may be left off, any length but 4n + 1 characters
+ * that do not end in `=`, whose last quantum is one character and holds no octet.
  */
-export function count(encoding: BytesEncoding, text: string): number {
-  const length = text.length;
-  if (length % QUANTUM[encoding] !== 0) {
+function lengthAdmits(
+  encoding: BytesEncoding,
+  text: string,
+  to: number,
+  size: number,
+  lenient: boolean,
+): boolean {
+  if (!lenient) {
+    return size % QUANTUM[encoding] === 0;
+  }
+  return size % 4 !== 1 || text.charCodeAt(to - 1) === PAD;
+}
+
+/**
+ * The octets a valid text over `[from, to)` holds, known from its length and its padding alone, or
+ * -1 where its length, or base32's run of padding, already refuses it: the size of the array a read
+ * makes.
+ */
+export function count(
+  encoding: BytesEncoding,
+  text: string,
+  from: number,
+  to: number,
+  lenient: boolean,
+): number {
+  const length = to - from;
+  if (!lengthAdmits(encoding, text, to, length, lenient)) {
     return -1;
   }
   switch (encoding) {
     case 'BASE64':
     case 'BASE64URL':
-      if (length === 0 || text.charCodeAt(length - 1) !== PAD) {
-        return (length / 4) * 3;
-      }
-      return (length / 4) * 3 - (text.charCodeAt(length - 2) !== PAD ? 1 : 2);
+      return octetsOfSize(encoding, text, from, to, length);
     case 'BASE32': {
-      const shortfall = BASE32_SHORTFALL[padding(text)] ?? -1;
+      const shortfall = BASE32_SHORTFALL[padding(text, from, to)] ?? -1;
       return shortfall < 0 ? -1 : (length / 8) * 5 - shortfall;
     }
     case 'BASE16':
@@ -165,62 +198,72 @@ export function count(encoding: BytesEncoding, text: string): number {
 }
 
 /**
- * Judges every character of the text, writing its octets to `octets` where that is given: the
- * refusal, or `undefined` where the text is of the encoding. `octets` holds at least
- * {@link count} octets, and is written from its start.
+ * Judges every character of the text over `[from, to)`, writing its octets to `octets` where that
+ * is given: the refusal, or `undefined` where the text is of the encoding. `octets` holds at least
+ * {@link count} octets, and is written from its start. Each index is into `text`, from its start.
+ * `lenient` lets a base64 text's last quantum be short of its padding.
  */
 export function scan(
   encoding: BytesEncoding,
   text: string,
+  from: number,
+  to: number,
   octets: Uint8Array | undefined,
+  lenient: boolean,
 ): Refusal | undefined {
-  const quantum = QUANTUM[encoding];
-  const units = text.length % quantum === 0;
-  const refusal = units ? characters(encoding, text, octets) : WRONG_LENGTH;
+  const units = lengthAdmits(encoding, text, to, to - from, lenient);
+  const refusal = units ? characters(encoding, text, from, to, octets, lenient) : WRONG_LENGTH;
   if (refusal === undefined) {
     return undefined;
   }
   // A length counts code points, and is judged before any character. A text of the encoding is
   // ASCII, where a unit is a code point, so only a refused text is counted again.
-  if (codePointLength(text) % quantum !== 0) {
+  if (!lengthAdmits(encoding, text, to, codePointLength(text, from, to), lenient)) {
     return WRONG_LENGTH;
   }
   // Fewer code points than units: a character beyond ASCII, which the scan stops at or before.
-  return units ? refusal : characters(encoding, text, undefined);
+  return units ? refusal : characters(encoding, text, from, to, undefined, lenient);
 }
 
 function characters(
   encoding: BytesEncoding,
   text: string,
+  from: number,
+  to: number,
   octets: Uint8Array | undefined,
+  lenient: boolean,
 ): Refusal | undefined {
   switch (encoding) {
     case 'BASE64':
-      return base64(BASE64_VALUES, text, octets);
+      return base64(BASE64_VALUES, text, from, to, octets, lenient);
     case 'BASE64URL':
-      return base64(BASE64URL_VALUES, text, octets);
+      return base64(BASE64URL_VALUES, text, from, to, octets, lenient);
     case 'BASE32':
-      return base32(text, octets);
+      return base32(text, from, to, octets);
     case 'BASE16':
-      return base16(text, octets);
+      return base16(text, from, to, octets);
   }
 }
 
 /**
  * From the left, a quantum at a time. A `=` ends the text's data: after two characters of a
  * quantum it must be followed by a second, after three it stands alone, and after none or one it
- * is refused, since a quantum of one character holds six bits, short of an octet.
+ * is refused, since a quantum of one character holds six bits, short of an octet. Where padding
+ * may be left off, a quantum the text ends within is whole after two or three characters, or
+ * after two and one `=`.
  */
 function base64(
   values: Int8Array,
   text: string,
+  from: number,
+  to: number,
   octets: Uint8Array | undefined,
+  lenient: boolean,
 ): Refusal | undefined {
-  const to = text.length;
   let bits = 0;
   let held = 0;
   let at = 0;
-  for (let i = 0; i < to; i++) {
+  for (let i = from; i < to; i++) {
     const unit = text.charCodeAt(i);
     const value = unit < 128 ? (values[unit] ?? -1) : -1;
     if (value >= 0) {
@@ -244,34 +287,50 @@ function base64(
     let end: number;
     if (held === 3) {
       end = i + 1;
-      if (octets !== undefined) {
-        octets[at] = bits >> 10;
-        octets[at + 1] = bits >> 2;
-      }
-    } else if (held === 2 && text.charCodeAt(i + 1) === PAD) {
+    } else if (held === 2 && i + 1 < to && text.charCodeAt(i + 1) === PAD) {
       end = i + 2;
-      if (octets !== undefined) {
-        octets[at] = bits >> 4;
-      }
+    } else if (held === 2 && lenient && i + 1 === to) {
+      end = i + 1;
     } else {
       return { reason: 'PADDING', index: i };
     }
+    if (octets !== undefined) {
+      last(octets, at, bits, held);
+    }
     return end === to ? undefined : { reason: 'TRAILING', index: end };
+  }
+  if (octets !== undefined) {
+    last(octets, at, bits, held);
   }
   return undefined;
 }
 
-/** The run of padding that ends the text first, then its characters from the left. */
-function base32(text: string, octets: Uint8Array | undefined): Refusal | undefined {
-  const pads = padding(text);
-  if ((BASE32_SHORTFALL[pads] ?? -1) < 0) {
-    return { reason: 'PADDING', index: text.length - pads };
+/** The octets of a last quantum of two or three characters, `held`, whose bits are `bits`. */
+function last(octets: Uint8Array, at: number, bits: number, held: number): void {
+  if (held === 3) {
+    octets[at] = bits >> 10;
+    octets[at + 1] = bits >> 2;
+  } else if (held === 2) {
+    octets[at] = bits >> 4;
   }
-  const end = text.length - pads;
+}
+
+/** The run of padding that ends the text first, then its characters from the left. */
+function base32(
+  text: string,
+  from: number,
+  to: number,
+  octets: Uint8Array | undefined,
+): Refusal | undefined {
+  const pads = padding(text, from, to);
+  if ((BASE32_SHORTFALL[pads] ?? -1) < 0) {
+    return { reason: 'PADDING', index: to - pads };
+  }
+  const end = to - pads;
   let bits = 0;
   let held = 0;
   let at = 0;
-  for (let i = 0; i < end; i++) {
+  for (let i = from; i < end; i++) {
     const unit = text.charCodeAt(i);
     const value = unit < 128 ? (BASE32_VALUES[unit] ?? -1) : -1;
     if (value < 0) {
@@ -292,9 +351,13 @@ function base32(text: string, octets: Uint8Array | undefined): Refusal | undefin
 }
 
 /** An octet at a time, its two characters judged together. */
-function base16(text: string, octets: Uint8Array | undefined): Refusal | undefined {
-  const to = text.length;
-  for (let i = 0, at = 0; i < to; i += 2, at++) {
+function base16(
+  text: string,
+  from: number,
+  to: number,
+  octets: Uint8Array | undefined,
+): Refusal | undefined {
+  for (let i = from, at = 0; i < to; i += 2, at++) {
     const first = text.charCodeAt(i);
     const second = text.charCodeAt(i + 1);
     const high = first < 128 ? (BASE16_VALUES[first] ?? -1) : -1;
@@ -309,13 +372,13 @@ function base16(text: string, octets: Uint8Array | undefined): Refusal | undefin
   return undefined;
 }
 
-/** The length of the run of `=` that ends the text. */
-function padding(text: string): number {
-  let end = text.length;
-  while (end > 0 && text.charCodeAt(end - 1) === PAD) {
+/** The length of the run of `=` that ends the text over `[from, to)`. */
+function padding(text: string, from: number, to: number): number {
+  let end = to;
+  while (end > from && text.charCodeAt(end - 1) === PAD) {
     end--;
   }
-  return text.length - end;
+  return to - end;
 }
 
 /**

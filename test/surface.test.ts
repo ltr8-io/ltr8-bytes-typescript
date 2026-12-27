@@ -10,21 +10,42 @@ describe('the surface of the library', () => {
       [
         // The encodings.
         'BYTES_ENCODINGS',
-        // Octets from their text and to it.
-        'bytesRefusal',
-        'bytesText',
-        'isValidBytes',
-        'parseBytes',
-        'tryParseBytes',
-        // A parser that judges how many octets there are.
+        // A format, and its refusals.
+        'BYTES_READ_REFUSAL',
+        'BYTES_WRITE_REFUSAL',
+        'bytesFormat',
         'bytesOptionViolations',
-        'bytesParser',
+        'STANDARD_BYTES_FORMAT',
         // A refusal.
         'BytesConstraintError',
         'BytesSyntaxError',
         'isBytesParserError',
       ].sort(),
     );
+  });
+
+  it('gives one read of each type, one read of the text as given, and one write of each', () => {
+    const format = library.STANDARD_BYTES_FORMAT;
+    expect(Object.keys(format).sort()).toEqual(
+      [
+        'options',
+        'read',
+        'tryRead',
+        'readValue',
+        'tryReadValue',
+        'readString',
+        'tryReadString',
+        'isValid',
+        'write',
+        'writeParts',
+        'writeString',
+        'isWritable',
+        'isWritableParts',
+        'isWritableString',
+      ].sort(),
+    );
+    expect(Object.keys(library.BYTES_READ_REFUSAL).sort()).toEqual(['length', 'syntax']);
+    expect(Object.keys(library.BYTES_WRITE_REFUSAL).sort()).toEqual(['length', 'syntax']);
   });
 
   it('names the four encodings in the order RFC 4648 defines them', () => {

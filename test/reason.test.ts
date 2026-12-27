@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   BYTES_ENCODINGS,
-  bytesParser,
-  bytesText,
-  isValidBytes,
-  parseBytes,
-  tryParseBytes,
+  bytesFormat,
+  bytesOptionViolations,
   type BytesEncoding,
   type BytesSyntaxReason,
 } from '../src/index.js';
-import { outcome } from './support.js';
+import { formatOf, outcome } from './support.js';
 
 /**
  * Each reason each encoding gives, with the index it names: the first rule the text breaks in
@@ -111,15 +108,34 @@ const REFUSALS: readonly (readonly [
 describe('a text that is not of its encoding', () => {
   it.each(REFUSALS)('in %s, %j is refused for %s at index %s', (encoding, text, reason, index) => {
     const expected = index === undefined ? reason : `${reason} ${String(index)}`;
-    expect(outcome(() => parseBytes(text, encoding))).toBe(expected);
-    expect(outcome(() => bytesParser(encoding).parse(text))).toBe(expected);
+    expect(outcome(() => formatOf(encoding).read(text))).toBe(expected);
+    expect(outcome(() => formatOf(encoding).readString(text))).toBe(expected);
+    expect(outcome(() => formatOf(encoding).readValue(text, () => 0))).toBe(expected);
+    expect(outcome(() => formatOf(encoding).writeString(text))).toBe(expected);
   });
 
+  // The range is a part of a larger text, each side of it a character the encoding refuses, and
+  // its index counts from the larger text's start.
+  it.each(REFUSALS)(
+    'in %s, %j is refused alike as a range of a text',
+    (encoding, text, reason, index) => {
+      const larger = `\u{1f600}${text}=\u{1f600}`;
+      const expected = index === undefined ? reason : `${reason} ${String(index + 2)}`;
+      const to = 2 + text.length;
+      expect(outcome(() => formatOf(encoding).read(larger, 2, to))).toBe(expected);
+      expect(outcome(() => formatOf(encoding).readString(larger, 2, to))).toBe(expected);
+      expect(formatOf(encoding).isValid(larger, 2, to)).toBe(false);
+      expect(formatOf(encoding).tryRead(larger, 2, to)).toBeUndefined();
+      expect(formatOf(encoding).tryReadString(larger, 2, to)).toBeUndefined();
+    },
+  );
+
   it.each(REFUSALS)('in %s, %j is not valid and reads as nothing', (encoding, text) => {
-    expect(isValidBytes(text, encoding)).toBe(false);
-    expect(tryParseBytes(text, encoding)).toBeUndefined();
-    expect(bytesParser(encoding).isValid(text)).toBe(false);
-    expect(bytesParser(encoding).tryParse(text)).toBeUndefined();
+    expect(formatOf(encoding).isValid(text)).toBe(false);
+    expect(formatOf(encoding).tryRead(text)).toBeUndefined();
+    expect(formatOf(encoding).tryReadValue(text, () => 0)).toBeUndefined();
+    expect(formatOf(encoding).tryReadString(text)).toBeUndefined();
+    expect(formatOf(encoding).isWritableString(text)).toBe(false);
   });
 
   it('the table holds every reason each encoding gives', () => {
@@ -143,19 +159,19 @@ describe('a text that is not of its encoding', () => {
         const text = `${'A'.repeat(length - 4)}A$AA`;
         const whole = length % 4 === 0;
         expect(
-          outcome(() => parseBytes(text, encoding)),
+          outcome(() => formatOf(encoding).read(text)),
           String(length),
         ).toBe(whole ? `CHARACTER ${String(length - 3)}` : 'LENGTH');
-        expect(isValidBytes(text, encoding)).toBe(false);
-        expect(tryParseBytes(text, encoding)).toBeUndefined();
+        expect(formatOf(encoding).isValid(text)).toBe(false);
+        expect(formatOf(encoding).tryRead(text)).toBeUndefined();
       }
-      expect(outcome(() => parseBytes(`${'A'.repeat(20)}TW=A`, encoding))).toBe('PADDING 22');
+      expect(outcome(() => formatOf(encoding).read(`${'A'.repeat(20)}TW=A`))).toBe('PADDING 22');
     },
   );
 
   it('refuses with a SyntaxError named for what it is', () => {
-    expect(() => parseBytes('TWE', 'BASE64')).toThrow(SyntaxError);
-    expect(() => parseBytes('TWE', 'BASE64')).toThrow(
+    expect(() => formatOf('BASE64').read('TWE')).toThrow(SyntaxError);
+    expect(() => formatOf('BASE64').read('TWE')).toThrow(
       expect.objectContaining({ name: 'BytesSyntaxError' }),
     );
   });
@@ -165,21 +181,25 @@ describe('an argument of the wrong type', () => {
   const notStrings: readonly unknown[] = [undefined, null, 12345, {}, new Uint8Array(4)];
 
   it.each(notStrings)(
-    'a text that is %j is a TypeError to parse, and to no other read',
+    'a text that is %j is a TypeError to a read, a read of the text as given and a write, and to no quiet read',
     (value) => {
       const text = value as string;
       const refused = new TypeError('text must be a string');
-      const bounded = bytesParser('BASE16', { minLength: 0, maxLength: 8 });
-      expect(() => parseBytes(text, 'BASE64')).toThrow(refused);
-      expect(() => bytesParser('BASE16').parse(text)).toThrow(refused);
-      expect(() => bounded.parse(text)).toThrow(refused);
+      const bounded = bytesFormat({ encoding: 'BASE16', minLength: 0, maxLength: 8 });
+      expect(() => formatOf('BASE64').read(text)).toThrow(refused);
+      expect(() => formatOf('BASE16').read(text)).toThrow(refused);
+      expect(() => bounded.read(text)).toThrow(refused);
+      expect(() => bounded.readString(text)).toThrow(refused);
+      expect(() => bounded.readValue(text, () => 0)).toThrow(refused);
+      expect(() => bounded.writeString(text)).toThrow(refused);
       for (const encoding of BYTES_ENCODINGS) {
-        expect(tryParseBytes(text, encoding)).toBeUndefined();
-        expect(isValidBytes(text, encoding)).toBe(false);
-        expect(bytesParser(encoding).tryParse(text)).toBeUndefined();
-        expect(bytesParser(encoding).isValid(text)).toBe(false);
+        expect(formatOf(encoding).tryRead(text)).toBeUndefined();
+        expect(formatOf(encoding).isValid(text)).toBe(false);
+        expect(formatOf(encoding).tryReadString(text)).toBeUndefined();
+        expect(formatOf(encoding).tryReadValue(text, () => 0)).toBeUndefined();
+        expect(formatOf(encoding).isWritableString(text)).toBe(false);
       }
-      expect(bounded.tryParse(text)).toBeUndefined();
+      expect(bounded.tryRead(text)).toBeUndefined();
       expect(bounded.isValid(text)).toBe(false);
     },
   );
@@ -195,37 +215,34 @@ describe('an argument of the wrong type', () => {
     ];
     for (const value of convertible) {
       const text = value as string;
-      expect(tryParseBytes(text, 'BASE16')).toBeUndefined();
-      expect(isValidBytes(text, 'BASE16')).toBe(false);
-      expect(bytesParser('BASE16').tryParse(text)).toBeUndefined();
-      expect(bytesParser('BASE16').isValid(text)).toBe(false);
-      expect(() => parseBytes(text, 'BASE16')).toThrow(TypeError);
+      expect(formatOf('BASE16').tryRead(text)).toBeUndefined();
+      expect(formatOf('BASE16').isValid(text)).toBe(false);
+      expect(formatOf('BASE16').tryReadString(text)).toBeUndefined();
+      expect(() => formatOf('BASE16').read(text)).toThrow(TypeError);
+      expect(() => formatOf('BASE16').writeString(text)).toThrow(TypeError);
     }
   });
 
-  const notEncodings: readonly unknown[] = [undefined, null, 'base64', 'HEX', 'BASE58', 64];
+  const notEncodings: readonly unknown[] = [null, 'base64', 'HEX', 'BASE58', 64];
 
-  it.each(notEncodings)(
-    'an encoding that is %j is a TypeError to parse and to a parser, and to no other read',
-    (value) => {
-      const encoding = value as BytesEncoding;
-      const refused = new TypeError('encoding must be one of BASE64, BASE64URL, BASE32, BASE16');
-      expect(() => parseBytes('TWFu', encoding)).toThrow(refused);
-      expect(() => bytesParser(encoding)).toThrow(refused);
-      expect(() => bytesText(new Uint8Array(3), encoding)).toThrow(refused);
-      for (const text of ['TWFu', '', 'abcd', undefined as unknown as string]) {
-        expect(tryParseBytes(text, encoding)).toBeUndefined();
-        expect(isValidBytes(text, encoding)).toBe(false);
-      }
-    },
-  );
+  it.each(notEncodings)('an encoding that is %j is a TypeError, and makes no format', (value) => {
+    const encoding = value as BytesEncoding;
+    const refused = new TypeError('encoding must be one of BASE64, BASE64URL, BASE32, BASE16');
+    expect(() => bytesFormat({ encoding })).toThrow(refused);
+    expect(() => bytesOptionViolations({ encoding })).toThrow(refused);
+  });
+
+  it('an encoding left out is base64', () => {
+    expect(bytesFormat({}).options.encoding).toBe('BASE64');
+    expect(bytesFormat({ encoding: undefined } as never).options.encoding).toBe('BASE64');
+  });
 });
 
 describe('a refusal that names no position', () => {
   it('has no index, where one that names a position has', () => {
     const refusals = ['TWE', 'TW$='].map((text) => {
       try {
-        parseBytes(text, 'BASE64');
+        formatOf('BASE64').read(text);
       } catch (e) {
         return e;
       }

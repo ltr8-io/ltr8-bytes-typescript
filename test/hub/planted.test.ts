@@ -86,7 +86,9 @@ afterAll(() => {
 
 if ('missing' in where) {
   if (process.env[REQUIRE] !== undefined && process.env[REQUIRE] !== '') {
-    describe('faults planted in a copy of a suite', () => {
+    // Each test runs the whole suite through every entry point of the formats, some of them many
+    // times over.
+    describe('faults planted in a copy of a suite', { timeout: 60_000 }, () => {
       it('has a suite to copy', () => {
         throw new Error(`${where.missing}, which ${REQUIRE} requires`);
       });
@@ -106,7 +108,9 @@ if ('missing' in where) {
     [LONE_SURROGATES]: 'planted',
   }).skipped;
 
-  describe('faults planted in a copy of a suite', () => {
+  // Each test runs the whole suite through every entry point of the formats, some of them many
+  // times over.
+  describe('faults planted in a copy of a suite', { timeout: 60_000 }, () => {
     it('the copy, unchanged, holds as the suite does', () => {
       const report = runSuite(copy(source), BYTES_FORMATS, judgeBytes, LACKS);
       expect(report.failures).toEqual([]);
