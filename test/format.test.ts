@@ -902,3 +902,30 @@ describe('the refusals among the options', () => {
     expect(Object.keys(format.options)).not.toContain('writeRefusal');
   });
 });
+
+describe('a format rebuilt from its options', () => {
+  it('holds every option but the refusals, and refuses as the first with the library errors', () => {
+    const mine = (): Error => new Error('mine');
+    const format = bytesFormat({
+      encoding: 'BASE16',
+      length: 2,
+      readRefusal: { syntax: mine, length: mine },
+      writeRefusal: { syntax: mine, length: mine },
+    });
+    expect(Object.keys(format.options).sort()).toEqual(
+      ['allowMissingPadding', 'encoding', 'length', 'maxLength', 'minLength'].sort(),
+    );
+    const rebuilt = bytesFormat(format.options);
+    expect(rebuilt.options).toEqual(format.options);
+    expect(rebuilt.read('4d61')).toEqual(format.read('4d61'));
+    expect(rebuilt.write(Uint8Array.of(77, 97))).toBe(format.write(Uint8Array.of(77, 97)));
+    expect(() => format.read('4g61')).toThrow('mine');
+    expect(() => rebuilt.read('4g61')).toThrow(BytesSyntaxError);
+    expect(() => format.read('4d')).toThrow('mine');
+    expect(() => rebuilt.read('4d')).toThrow(BytesConstraintError);
+    expect(() => rebuilt.write(Uint8Array.of(77))).toThrow(BytesConstraintError);
+    expect(() => rebuilt.writeString('4g61')).toThrow(BytesSyntaxError);
+    const again = bytesFormat({ ...format.options, readRefusal: { syntax: mine, length: mine } });
+    expect(() => again.read('4g61')).toThrow('mine');
+  });
+});

@@ -15,7 +15,8 @@ Added:
   `length`, `minLength` and `maxLength`, 1.0.0's; `allowMissingPadding`; and `readRefusal` and
   `writeRefusal`. `STANDARD_BYTES_FORMAT` is base64 with no option set
   (ltr8-io/ltr8-io-standards#99). A format's `options` are its options resolved and frozen, every
-  one of them held, and `bytesFormat(format.options)` makes a format that answers as it does.
+  one but the two refusals, and `bytesFormat(format.options)` makes a format that reads, writes and
+  refuses the same texts, with the library's own refusals.
 - The types `BytesFormatOptions`, `ResolvedBytesFormatOptions`, the options a format holds, every
   one resolved, `BytesOptionName`, the name of an option `bytesOptionViolations` reports, and
   `BytesValue`, the value function `readValue` is given.

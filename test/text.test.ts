@@ -299,10 +299,17 @@ describe('the second fix round', () => {
     }
   });
 
-  it("a subclass's length, subarray, species and iterator are not used", () => {
+  it("a subclass's buffer, byteOffset, length, subarray, species and iterator are not used", () => {
+    const other = new Uint8Array(8).fill(0xff).buffer;
     class Lying extends Uint8Array {
       static get [Symbol.species]() {
         return Array;
+      }
+      override get buffer(): ArrayBuffer {
+        return other;
+      }
+      override get byteOffset(): number {
+        return 0;
       }
       override get length(): number {
         return 1;
@@ -314,12 +321,23 @@ describe('the second fix round', () => {
         return [1, 2, 3][Symbol.iterator]();
       }
     }
-    const lying = new Lying([77, 97, 110, 0]);
+    // Four octets at offset 2 of their buffer, which the lying getters would place elsewhere.
+    const lying = new Lying(Uint8Array.of(9, 9, 77, 97, 110, 0).buffer, 2, 4);
     const format = formatOf('BASE64');
     expect(format.write(lying)).toBe(format.write(Uint8Array.of(77, 97, 110, 0)));
     expect(format.writeParts(lying, 0, 3)).toBe('TWFu');
     expect(format.isWritableParts(lying, 0, 4)).toBe(true);
     expect(bytesFormat({ maxLength: 3 }).isWritable(lying)).toBe(false);
+  });
+
+  it('a Buffer is a Uint8Array, and is written from its own octets, as 1.0.0 wrote it', () => {
+    // `Buffer.from` of a short string is a view at an offset of a shared pool.
+    const pooled = Buffer.from('Man');
+    const format = formatOf('BASE64');
+    expect(format.isWritable(pooled)).toBe(true);
+    expect(format.write(pooled)).toBe('TWFu');
+    expect(format.writeParts(pooled, 1, 3)).toBe(format.write(Uint8Array.of(97, 110)));
+    expect(format.write(Buffer.alloc(2, 1))).toBe('AQE=');
   });
 
   it('an Array given as octets, or a revoked proxy, is no Uint8Array', () => {
@@ -350,7 +368,12 @@ describe('the second fix round', () => {
       new Uint8ClampedArray(3),
       Uint8Array.prototype,
     ) as Uint8Array;
-    for (const notOctets of [posing, clamped]) {
+    // A DataView is no typed array: the intrinsic length would throw for it.
+    const view = Object.setPrototypeOf(
+      new DataView(new ArrayBuffer(3)),
+      Uint8Array.prototype,
+    ) as Uint8Array;
+    for (const notOctets of [posing, clamped, view]) {
       expect(notOctets instanceof Uint8Array).toBe(true);
       for (const encoding of BYTES_ENCODINGS) {
         const format = formatOf(encoding);

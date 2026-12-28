@@ -47,8 +47,10 @@ options are:
 
 `bytesFormat` throws a `RangeError` for options that admit nothing, and a `TypeError` for options
 of the wrong type; `bytesOptionViolations` answers every fault of the first kind as data. A format
-is frozen, and its `options` are the options as it holds them, resolved and frozen:
-`bytesFormat(format.options)` makes a format that answers as it does. Each of its functions may be
+is frozen, and its `options` are the options that describe it, resolved and frozen: every option
+but the two refusals. `bytesFormat(format.options)` makes a format that reads and writes the same
+texts and refuses the same ones, with the library's own refusals; a caller that gave its own adds
+them, `bytesFormat({ ...format.options, readRefusal, writeRefusal })`. Each of its functions may be
 called apart from it.
 
 | Read                                       | What it answers                                         |
@@ -75,11 +77,12 @@ that throw throw a `TypeError` for it. A value function that answers `null` or `
 The value is the octets, the host's `Uint8Array`, and the library defines no type for it. Every
 array returned is new and the caller's, and every array given is read and not kept. An array given
 must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
-context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. What
-is a `Uint8Array` is the kind the host made it as: a `Uint8ClampedArray` or a `Float64Array` given
+context is refused with a `TypeError`, as 1.0.0 refused it, unless it is given this realm's
+`Uint8Array.prototype`, and `new Uint8Array(octets)` makes one that is read. What is a `Uint8Array`
+is the kind the host made it as: a `Uint8ClampedArray`, a `Float64Array` or a `DataView` given
 `Uint8Array.prototype` is none, and is refused so too. The encodings are the four strings of
-`BYTES_ENCODINGS`. A minor version may add an encoding; a caller that matches every encoding keeps
-a default case.
+`BYTES_ENCODINGS`. A minor version may add an encoding; a caller that matches every encoding keeps a
+default case.
 
 A format admits only some numbers of octets, and judges the number before it decodes anything:
 
@@ -270,9 +273,10 @@ A range is `from` and `to`, each a whole number or `undefined`, which is absent;
 `RangeError`. A range that is not one throws a `RangeError` from `isWritableParts`, as from every
 read.
 
-Each option is read once, where the format is made, and `format.options` states what was read. A
-refusal's methods are read once at the same place, and called with the caller's object as `this`; a
-method changed after, or a getter that answers another function, changes nothing of the format.
+Each option is read once, where the format is made, and `format.options` states what was read of
+every option but the two refusals. A refusal's methods are read once at the same place, and called
+with the caller's object as `this`; a method changed after, or a getter that answers another
+function, changes nothing of the format.
 
 Every figure is a `number`, since every value one can take is a safe integer: an index, `from` and
 `to`, a count of octets and a bound, the greatest a `maxLength` of 134,217,728. No figure is a

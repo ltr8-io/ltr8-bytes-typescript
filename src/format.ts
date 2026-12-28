@@ -53,8 +53,10 @@ export interface BytesFormatOptions {
 
 /**
  * The options as a format holds them, frozen: each in force, its default where it was not given,
- * and `length` only where it was given, since no exact number is held to otherwise. A format made
- * of them and the same refusals reads and writes as the first does.
+ * and `length` only where it was given, since no exact number is held to otherwise. The two
+ * refusals are not among them. A format made of them reads, writes and refuses the same texts as
+ * the first, with the library's own refusals; made of them and the same refusals, it throws the
+ * same errors too.
  */
 export interface ResolvedBytesFormatOptions {
   readonly encoding: BytesEncoding;
@@ -198,7 +200,7 @@ export type BytesValue<T> = (octets: Uint8Array<ArrayBuffer>, from: number, to: 
  * so octets whose number an option refuses, the 16 MiB default among them.
  */
 export interface BytesFormat {
-  /** The options as the format holds them. */
+  /** The options as the format holds them, every one but the two refusals. */
   readonly options: ResolvedBytesFormatOptions;
 
   /**
