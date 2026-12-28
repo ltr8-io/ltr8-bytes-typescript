@@ -52,6 +52,9 @@ Changed:
 - Under an exact `length` and no `maxLength`, a text of more than 134,217,728 octets is refused for
   `MAX_LENGTH` with that bound, by the hub's rule (ltr8-io/ltr8-bytes#58). 1.0.0 refused it for
   `LENGTH`. A format's `options.maxLength` is 134,217,728 there; 1.0.0's parser held none.
+- A typed array of another kind given `Uint8Array.prototype`, such as a `Float64Array`, is no
+  `Uint8Array`: a check answers `false` and a write throws a `TypeError`. 1.0.0's `bytesText`
+  wrote a text of its elements, which are not its octets.
 - `bytesOptionViolations` takes a format's options, `encoding` among them, and an encoding that is
   none of the four is a `TypeError` from it as from `bytesFormat`.
 - An option of the wrong type, `allowMissingPadding` that is no boolean or a refusal that is no

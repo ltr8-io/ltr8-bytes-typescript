@@ -17,27 +17,31 @@ export function checkedText(text: string): string {
   return text;
 }
 
-/** Whether a value given as octets is a `Uint8Array`, which a check answers of anything. */
-export function isOctets(octets: unknown): octets is Uint8Array {
-  // An object that only inherits from `Uint8Array` is an instance of it and no view.
-  return ArrayBuffer.isView(octets) && octets instanceof Uint8Array;
-}
-
 // The typed array's own accessors, which no subclass of the caller's can replace: a view is read
 // through them, once, so that a `length` or `byteOffset` getter of a subclass is never asked.
 const TYPED_ARRAY = Object.getPrototypeOf(Uint8Array.prototype) as object;
-function intrinsic(name: string): (this: unknown) => unknown {
+function intrinsic(name: string | symbol): (this: unknown) => unknown {
   const descriptor = Object.getOwnPropertyDescriptor(TYPED_ARRAY, name);
   // The accessor is called below with the caller's view as `this`, which is what it is for.
   const getter: unknown = descriptor === undefined ? undefined : Reflect.get(descriptor, 'get');
   if (typeof getter !== 'function') {
-    throw new Error(`the host's typed array has no ${name}`);
+    throw new Error(`the host's typed array has no ${String(name)}`);
   }
   return getter as (this: unknown) => unknown;
 }
 const BUFFER = intrinsic('buffer');
 const BYTE_OFFSET = intrinsic('byteOffset');
 const LENGTH = intrinsic('length');
+const KIND = intrinsic(Symbol.toStringTag);
+
+/** Whether a value given as octets is a `Uint8Array`, which a check answers of anything. */
+export function isOctets(octets: unknown): octets is Uint8Array {
+  // The host's own tag names the kind a typed array was made as, and is undefined for anything
+  // else, a proxy and an object that only inherits from `Uint8Array` among them, where a prototype
+  // may be another kind's. `instanceof` then refuses a `Uint8Array` of another realm, or given
+  // another prototype, as 1.0.0 refused it.
+  return KIND.call(octets) === 'Uint8Array' && octets instanceof Uint8Array;
+}
 
 /**
  * A snapshot of a value given as octets: where it is a `Uint8Array`, a plain `Uint8Array` over the

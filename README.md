@@ -75,9 +75,11 @@ that throw throw a `TypeError` for it. A value function that answers `null` or `
 The value is the octets, the host's `Uint8Array`, and the library defines no type for it. Every
 array returned is new and the caller's, and every array given is read and not kept. An array given
 must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
-context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. The
-encodings are the four strings of `BYTES_ENCODINGS`. A minor version may add an encoding; a caller
-that matches every encoding keeps a default case.
+context is refused with a `TypeError`, and `new Uint8Array(octets)` makes one that is read. What
+is a `Uint8Array` is the kind the host made it as: a `Uint8ClampedArray` or a `Float64Array` given
+`Uint8Array.prototype` is none, and is refused so too. The encodings are the four strings of
+`BYTES_ENCODINGS`. A minor version may add an encoding; a caller that matches every encoding keeps
+a default case.
 
 A format admits only some numbers of octets, and judges the number before it decodes anything:
 
@@ -187,6 +189,13 @@ text past the bound is refused before any of it is read, and may be of the encod
 refused for the constraint `MAX_LENGTH`: a `BytesConstraintError`, whose message says
 `16777217 octets are more than maxLength 16777216`. A write is bounded as a read is, so that what a
 format writes it reads back.
+
+A write of more octets than its `maxLength` is refused for `MAX_LENGTH` by their number, before any
+text is made, under every option: past 128 MiB always. Every text a format writes fits in a
+string: the longest, base16 of 128 MiB, is 268,435,456 UTF-16 units, and Node 24 and 26 hold
+536,870,888 (`buffer.constants.MAX_STRING_LENGTH`). Octets past the host's longest typed array, or
+a text past its longest string, are refused where they are made, by the host's `RangeError`, and no
+read or write is asked of them.
 
 ## What it reads, and what it refuses
 

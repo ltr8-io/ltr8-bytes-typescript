@@ -340,6 +340,32 @@ describe('the second fix round', () => {
     }
   });
 
+  it('a typed array of another kind is no Uint8Array, whatever its prototype says', () => {
+    // Its elements are not octets: an element of a Float64Array is a float of eight octets.
+    const posing = Object.setPrototypeOf(
+      new Float64Array([1, 2]),
+      Uint8Array.prototype,
+    ) as Uint8Array;
+    const clamped = Object.setPrototypeOf(
+      new Uint8ClampedArray(3),
+      Uint8Array.prototype,
+    ) as Uint8Array;
+    for (const notOctets of [posing, clamped]) {
+      expect(notOctets instanceof Uint8Array).toBe(true);
+      for (const encoding of BYTES_ENCODINGS) {
+        const format = formatOf(encoding);
+        expect(format.isWritable(notOctets)).toBe(false);
+        expect(format.isWritableParts(notOctets, 0, 0)).toBe(false);
+        expect(() => format.write(notOctets)).toThrow(new TypeError('octets must be a Uint8Array'));
+        expect(() => format.writeParts(notOctets, 0, 1)).toThrow(TypeError);
+      }
+    }
+    // A Uint8Array given another prototype is refused as 1.0.0 refused it.
+    const unrooted = Object.setPrototypeOf(Uint8Array.of(77, 97, 110), null) as Uint8Array;
+    expect(STANDARD_BYTES_FORMAT.isWritable(unrooted)).toBe(false);
+    expect(() => STANDARD_BYTES_FORMAT.write(unrooted)).toThrow(TypeError);
+  });
+
   it('a factory reads each option once, and builds the format of the first value it read', () => {
     const turns: readonly (readonly [string, readonly unknown[]])[] = [
       ['encoding', ['BASE16', 'BASE64']],

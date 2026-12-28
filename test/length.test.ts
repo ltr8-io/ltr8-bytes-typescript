@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -17,6 +18,7 @@ import { formatOf, QUANTUM, refusalOf, stated } from './support.js';
 
 const USUAL = 16 * 1024 * 1024;
 const MOST = 128 * 1024 * 1024;
+const { MAX_STRING_LENGTH } = constants;
 
 const ZERO: Readonly<Record<BytesEncoding, string>> = {
   BASE64: 'A',
@@ -133,21 +135,46 @@ describe('a text of 128 MiB', () => {
     },
   );
 
-  it('of octets is written where maxLength or a length admits it, and one octet more is not', () => {
-    const most = new Uint8Array(MOST);
-    const more = new Uint8Array(MOST + 1);
-    for (const options of [{ length: 1000 }, { length: 1000, minLength: 1 }]) {
-      const exact = bytesFormat(options);
-      const length = { constraint: 'LENGTH', count: MOST, bound: 1000 };
+  it(
+    'of octets is written where maxLength or a length admits it, and one octet more is not',
+    { timeout: 120_000 },
+    () => {
+      const most = new Uint8Array(MOST);
+      const more = new Uint8Array(MOST + 1);
+      for (const options of [{ length: 1000 }, { length: 1000, minLength: 1 }]) {
+        const exact = bytesFormat(options);
+        const length = { constraint: 'LENGTH', count: MOST, bound: 1000 };
+        const past = { constraint: 'MAX_LENGTH', count: MOST + 1, bound: MOST };
+        expect(stated(() => exact.write(most))).toEqual(length);
+        expect(stated(() => exact.write(more))).toEqual(past);
+        expect(stated(() => exact.writeParts(more, 0, MOST + 1))).toEqual(past);
+        expect(exact.isWritable(more)).toBe(false);
+      }
+      const widest = bytesFormat({ maxLength: MOST });
+      expect(widest.isWritable(most)).toBe(true);
+      expect(widest.isWritableParts(more, 1, MOST + 1)).toBe(true);
+      expect(widest.write(most)).toBe(zeros('BASE64', MOST));
+      expect(widest.isWritable(more)).toBe(false);
       const past = { constraint: 'MAX_LENGTH', count: MOST + 1, bound: MOST };
-      expect(stated(() => exact.write(most))).toEqual(length);
-      expect(stated(() => exact.write(more))).toEqual(past);
-      expect(stated(() => exact.writeParts(more, 0, MOST + 1))).toEqual(past);
-      expect(exact.isWritable(more)).toBe(false);
-    }
-    expect(bytesFormat({ maxLength: MOST }).isWritable(most)).toBe(true);
-    expect(bytesFormat({ maxLength: MOST }).isWritable(more)).toBe(false);
-  });
+      expect(stated(() => widest.write(more))).toEqual(past);
+      expect(stated(() => widest.writeParts(more, 0, MOST + 1))).toEqual(past);
+    },
+  );
+
+  // The longest text a format writes is base16's of 128 MiB, 268,435,456 UTF-16 units, within the
+  // host's longest string, 536,870,888 units in Node 24 and 26; so no write the options admit is
+  // refused by the host. Octets past 128 MiB are refused for MAX_LENGTH before any text is made.
+  it(
+    'of octets in base16 is the longest text written, and the host holds it',
+    { timeout: 120_000 },
+    () => {
+      const widest = bytesFormat({ encoding: 'BASE16', maxLength: MOST });
+      const text = widest.write(new Uint8Array(MOST));
+      expect(text.length).toBe(2 * MOST);
+      expect(widest.isValid(text)).toBe(true);
+      expect(text.length).toBeLessThanOrEqual(MAX_STRING_LENGTH);
+    },
+  );
 });
 
 describe('the octets read', () => {
