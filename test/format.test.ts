@@ -642,6 +642,11 @@ describe('options that admit no number of octets', () => {
     ],
     // The default is the most where none is given.
     [
+      { minLength: 134_217_728 },
+      'CONFLICT minLength maxLength',
+      'minLength 134217728 is above maxLength 16777216, so the format would admit nothing',
+    ],
+    [
       { minLength: 16_777_217 },
       'CONFLICT minLength maxLength',
       'minLength 16777217 is above maxLength 16777216, so the format would admit nothing',
