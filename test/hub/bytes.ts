@@ -79,20 +79,104 @@ function caller(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}
   return new CallerRefusal({ kind, name, ...more, caller: true });
 }
 
-/** The reader's read refusal: each method answers what it is handed. */
-export const READ: BytesReadRefusal = {
-  syntax: (_text, _from, _to, _format, reason, index) =>
-    caller('syntax', reason, index === undefined ? {} : { index }),
-  length: (_text, _from, _to, _format, constraint, count, bound) =>
-    caller('constraint', constraint, { count, bound }),
-};
+/**
+ * A way the library could hand its refusal something other than what it was given, which the
+ * adapter is made with to show that the reader fails it: the text of a range from 0 in place of
+ * the text and its range, the whole text in place of its range, another format, or another text to
+ * a write's refusal.
+ */
+export type Handing = 'range from 0' | 'the whole text' | 'another format' | 'another written text';
 
-/** The reader's write refusal: each method answers what it is handed. */
-export const WRITE: BytesWriteRefusal = {
-  syntax: (_text, _format, reason, index) =>
-    caller('syntax', reason, index === undefined ? {} : { index }),
-  length: (_format, constraint, count, bound) => caller('constraint', constraint, { count, bound }),
-};
+/**
+ * Where the range of each raising read starts among its arguments, after the text and a value
+ * function. A quiet read and a check call no refusal, so one handed in either is a fault.
+ */
+const RANGE_AT: Readonly<Record<string, number>> = { read: 1, readValue: 2, readString: 1 };
+
+/** The members whose refusal a write's refusal is: the writes of octets and of a text. */
+const WRITERS: readonly string[] = ['write', 'writeParts', 'writeString'];
+
+/**
+ * A format made with the reader's caller refusals, each of which holds what it is handed to what
+ * the member called was given: a read's, the very text, the range, `0` and the text's length
+ * where none was given, and the format made here; a write's `syntax`, the very text and the
+ * format; a write's `length`, the format. A refusal handed anything else answers a refusal of a
+ * name no case states, which fails the case. Each member records what it is given and calls the
+ * library's own, which it is otherwise; `wrongly` alters what the refusals are handed, as a
+ * library at fault would.
+ */
+export function callerFormat(options: BytesFormatOptions, wrongly?: Handing): object {
+  const made: { format?: object; member?: string; args?: readonly unknown[] } = {};
+  const handed = (what: string) => caller('syntax', `the refusal was handed ${what}`);
+  const readFault = (text: string, from: number, to: number, format: object) => {
+    const at = made.member === undefined ? undefined : RANGE_AT[made.member];
+    const args = made.args ?? [];
+    if (at === undefined) return `a read's refusal in ${made.member ?? 'no member'}`;
+    if (format !== made.format) return 'another format';
+    if (text !== args[0]) return 'another text';
+    const start = args[at] ?? 0;
+    const end = args[at + 1] ?? text.length;
+    return from === start && to === end ? undefined : 'another range';
+  };
+  const writeFault = (format: object, text?: string) => {
+    if (made.member === undefined || !WRITERS.includes(made.member)) {
+      return `a write's refusal in ${made.member ?? 'no member'}`;
+    }
+    if (format !== made.format) return 'another format';
+    return text === undefined || text === made.args?.[0] ? undefined : 'another text';
+  };
+  const asRead = (text: string, from: number, to: number, format: object) =>
+    wrongly === 'range from 0'
+      ? ([text.slice(from, to), 0, to - from, format] as const)
+      : wrongly === 'the whole text'
+        ? ([text, 0, text.length, format] as const)
+        : wrongly === 'another format'
+          ? ([text, from, to, STANDARD_BYTES_FORMAT] as const)
+          : ([text, from, to, format] as const);
+  const readRefusal: BytesReadRefusal = {
+    syntax: (...given) => {
+      const [text, from, to, format] = asRead(given[0], given[1], given[2], given[3]);
+      const [, , , , reason, index] = given;
+      const fault = readFault(text, from, to, format);
+      if (fault !== undefined) return handed(fault);
+      return caller('syntax', reason, index === undefined ? {} : { index });
+    },
+    length: (...given) => {
+      const [text, from, to, format] = asRead(given[0], given[1], given[2], given[3]);
+      const [, , , , constraint, count, bound] = given;
+      const fault = readFault(text, from, to, format);
+      if (fault !== undefined) return handed(fault);
+      return caller('constraint', constraint, { count, bound });
+    },
+  };
+  const writeRefusal: BytesWriteRefusal = {
+    syntax: (text, format, reason, index) => {
+      const fault = writeFault(format, wrongly === 'another written text' ? '' : text);
+      if (fault !== undefined) return handed(fault);
+      return caller('syntax', reason, index === undefined ? {} : { index });
+    },
+    length: (format, constraint, count, bound) => {
+      const fault = writeFault(wrongly === 'another format' ? STANDARD_BYTES_FORMAT : format);
+      if (fault !== undefined) return handed(fault);
+      return caller('constraint', constraint, { count, bound });
+    },
+  };
+  const library = bytesFormat({ ...options, readRefusal, writeRefusal });
+  made.format = library;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(library)) {
+    const member: unknown = Reflect.get(library, key);
+    out[key] =
+      typeof member === 'function'
+        ? (...args: unknown[]): unknown => {
+            made.member = key;
+            made.args = args;
+            return Reflect.apply(member, library, args) as unknown;
+          }
+        : member;
+  }
+  return Object.freeze(out);
+}
 
 /**
  * The library's refusal, or the reader's, in what was thrown: its reason or its constraint, and
@@ -177,16 +261,15 @@ const WRITES: readonly WriteEntry[] = [
   },
 ];
 
-/** The adapter of one format. */
-function format(name: string): FormatAdapter {
+/** The adapter of one format, whose caller refusals are handed what `wrongly` says. */
+function format(name: string, wrongly?: Handing): FormatAdapter {
   return {
     listing: listing(name),
     factory: bytesFormat.name,
     make: (options, asCaller) =>
-      bytesFormat({
-        ...optionsOf(name, options),
-        ...(asCaller ? { readRefusal: READ, writeRefusal: WRITE } : {}),
-      }),
+      asCaller
+        ? callerFormat(optionsOf(name, options), wrongly)
+        : bytesFormat(optionsOf(name, options)),
     ...(name === 'base64'
       ? { standard: { name: 'STANDARD_BYTES_FORMAT', format: STANDARD_BYTES_FORMAT } }
       : {}),
@@ -249,10 +332,12 @@ const ASKED: Readonly<Record<string, number>> = {
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 export const COUNTS: Counts = { run: 5_907, skipped: { octets: 859 }, asked: ASKED };
 
-const REFUSAL_CLASS = "a class of the library's refusals, which the adapter's refusal reads";
+const REFUSAL_CLASS =
+  "a class of the library's refusals, which the adapter's refusal reads; " +
+  'test/parser-error.test.ts holds it';
 const LIBRARY_REFUSAL =
-  "the library's own refusal, for which the reader puts its caller refusals in its place; " +
-  'test/refusal.test.ts asks it';
+  "the library's own refusal, which a format made with no refusal uses: every case asked of a " +
+  "format with the library's refusals asks it; test/refusal.test.ts holds it";
 
 /** The package's exports the reader does not ask, each with why. */
 const EXPORTS: PackageExports = {
@@ -264,8 +349,8 @@ const EXPORTS: PackageExports = {
     BYTES_WRITE_REFUSAL: LIBRARY_REFUSAL,
     isBytesParserError: "a guard of the library's refusals; test/parser-error.test.ts asks it",
     BYTES_ENCODINGS:
-      'the names of the four encodings, which the adapter maps from the formats; ' +
-      'test/surface.test.ts asks it',
+      'the names of the four encodings, which the adapter maps the formats to; ' +
+      "test/hub/bytes.test.ts holds the adapter's map to it, and test/surface.test.ts asks it",
   },
 };
 
@@ -279,12 +364,14 @@ export function missingPadding(c: HubCase): boolean {
   );
 }
 
-/** The adapter of ltr8-bytes. */
-export function bytesAdapter(): Adapter {
+/** The adapter of ltr8-bytes; `wrongly`, how its caller refusals are handed what they are. */
+export function bytesAdapter(wrongly?: Handing): Adapter {
   return {
     hub: 'ltr8-bytes',
     exports: EXPORTS,
-    formats: Object.fromEntries(Object.keys(ENCODINGS).map((name) => [name, format(name)])),
+    formats: Object.fromEntries(
+      Object.keys(ENCODINGS).map((name) => [name, format(name, wrongly)]),
+    ),
     declared: { octets: 'its reads take a string, and none takes octets' },
     own: { allow_missing_padding: missingPadding },
     counts: COUNTS,
