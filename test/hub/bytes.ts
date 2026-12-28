@@ -88,40 +88,33 @@ function read(
   return new CallerRefusal({ kind, name, ...more, caller: 'read', handed });
 }
 
-/** A refusal of the reader's caller refusal of a write. */
-function write(kind: RefusalKind, name: string, more: Partial<PortRefusal> = {}): CallerRefusal {
-  return new CallerRefusal({ kind, name, ...more, caller: 'write' });
+/**
+ * A refusal of the reader's caller refusal of a write, holding what the library handed it: the
+ * format, and of the write of a text the text.
+ */
+function write(
+  handed: { text?: string; format: object },
+  kind: RefusalKind,
+  name: string,
+  more: Partial<PortRefusal> = {},
+): CallerRefusal {
+  return new CallerRefusal({ kind, name, ...more, caller: 'write', handed });
 }
 
 /**
  * A way the library could hand a write's refusal something other than what it was given, which
- * the adapter is made with to show that its tests fail it: another format, or another text.
+ * the adapter is made with to show that the reader fails it: another format, or another text.
  */
 export type Handing = 'another format' | 'another written text';
 
 /**
- * A format made with the reader's caller refusals. A read's refusal keeps what it is handed, the
- * text, the range and the format, which the reader holds to what the read was given (`handed`).
- * The reader holds nothing a write's refusal is handed, so this does: a write's refusal handed
- * another format than the one made here, or a write's `syntax` handed a text whose own refusal by
- * the library is not the reason and index it is handed, answers a refusal of a name no case
- * states, which fails the case. `wrongly` alters what a write's refusal is handed, as a library
- * at fault would.
+ * A format made with the reader's caller refusals, each of which keeps what it is handed, the
+ * text, the range and the format, which the reader holds to what the read or the write was given
+ * (`handed`). `wrongly` alters what a write's refusal is handed, as a library at fault would.
  */
 export function callerFormat(options: BytesFormatOptions, wrongly?: Handing): object {
-  const made: { format?: object } = {};
-  const handed = (what: string) => write('syntax', `the refusal was handed ${what}`);
-  /** The library's own reason and index of `text`, by a format of the same options. */
-  const own = (text: string): string => {
-    try {
-      recorded(bytesFormat, options).read(text);
-      return 'none';
-    } catch (thrown) {
-      return thrown instanceof BytesSyntaxError
-        ? `${thrown.reason} ${String(thrown.index)}`
-        : 'none';
-    }
-  };
+  const other = (format: object): object =>
+    wrongly === 'another format' ? STANDARD_BYTES_FORMAT : format;
   const readRefusal: BytesReadRefusal = {
     syntax: (text, from, to, format, reason, index) =>
       read({ text, from, to, format }, 'syntax', reason, index === undefined ? {} : { index }),
@@ -129,21 +122,17 @@ export function callerFormat(options: BytesFormatOptions, wrongly?: Handing): ob
       read({ text, from, to, format }, 'constraint', constraint, { count, bound }),
   };
   const writeRefusal: BytesWriteRefusal = {
-    syntax: (given, givenFormat, reason, index) => {
-      const format = wrongly === 'another format' ? STANDARD_BYTES_FORMAT : givenFormat;
-      const text = wrongly === 'another written text' ? '' : given;
-      if (format !== made.format) return handed('another format');
-      if (own(text) !== `${reason} ${String(index)}`) return handed('another text');
-      return write('syntax', reason, index === undefined ? {} : { index });
-    },
-    length: (givenFormat, constraint, count, bound) => {
-      const format = wrongly === 'another format' ? STANDARD_BYTES_FORMAT : givenFormat;
-      if (format !== made.format) return handed('another format');
-      return write('constraint', constraint, { count, bound });
-    },
+    syntax: (text, format, reason, index) =>
+      write(
+        { text: wrongly === 'another written text' ? '' : text, format: other(format) },
+        'syntax',
+        reason,
+        index === undefined ? {} : { index },
+      ),
+    length: (format, constraint, count, bound) =>
+      write({ format: other(format) }, 'constraint', constraint, { count, bound }),
   };
-  made.format = recorded(bytesFormat, { ...options, readRefusal, writeRefusal });
-  return made.format;
+  return recorded(bytesFormat, { ...options, readRefusal, writeRefusal });
 }
 
 /**

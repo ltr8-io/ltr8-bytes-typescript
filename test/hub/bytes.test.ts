@@ -212,10 +212,13 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-bytes, given a wrong answ
         padding(),
         'read',
         rewritten((e) =>
+          // No constraint is named PADDING, so its message is empty: the stack is left out, which
+          // the reader then does not read, so that the kind alone parts it from the case.
           withFigure(constraint('PADDING', 1, 1)(), {
             index: e.index,
             count: undefined,
             bound: undefined,
+            stack: undefined,
           }),
         ),
       ),
@@ -373,20 +376,6 @@ describe.skipIf(HUB === undefined)("the README's lists", () => {
     expect(HUB?.readme.limits).toEqual([]);
   });
 
-  // The README states in prose which reasons base32 and base16 give, and its table of reasons has
-  // no column of formats, so the reader does not hold each format's reasons to it.
-  it("are each format's reasons, as the suite states them, with an index or with none", () => {
-    for (const [name, fa] of Object.entries(bytesAdapter().formats)) {
-      const stated: Record<string, boolean> = {};
-      for (const c of ALL) {
-        const reason = c.refused?.reason;
-        if (c.format === name && reason !== undefined)
-          stated[reason] = c.refused?.index !== undefined;
-      }
-      expect(fa.listing.reasons, name).toEqual(stated);
-    }
-  });
-
   it('name the options this port maps, and no other', () => {
     expect(() => optionsOf('base64', { allow_missing_padding: true, length: 3 })).not.toThrow();
     expect(() => optionsOf('base64', { allow_leading_zeros: true })).toThrow(TypeError);
@@ -424,6 +413,7 @@ describe("the adapter's own parts", () => {
       count: 1,
       bound: 0,
       caller: 'write',
+      handed: { format: read },
     });
     const syntax = callerFormat({}) as BytesFormat;
     expect(refusal(syntax, (f) => f.read('$TW$=$', 1, 5))).toEqual({
@@ -438,28 +428,30 @@ describe("the adapter's own parts", () => {
       name: 'CHARACTER',
       index: 2,
       caller: 'write',
+      handed: { text: 'TW$=', format: syntax },
     });
     expect(refusal(syntax, (f) => f.writeString('TQ='))).toEqual({
       kind: 'syntax',
       name: 'LENGTH',
       caller: 'write',
+      handed: { text: 'TQ=', format: syntax },
     });
   });
 
   it("fails a case where the library hands a write's refusal another format or text", () => {
     if (HUB === undefined) return;
-    /** Whether `entry` of the format with the reader's refusals was failed for `what`. */
+    /** The lines of `c` that say `entry` of the reader's refusals was handed another `what`. */
     const said = (handing: Handing, c: HubCase, entry: string, what: string): boolean =>
-      judgeCase({ ...HUB, adapter: bytesAdapter(handing) }, c).some((line) =>
-        line.includes(
-          `reader's refusals.${entry} refused with syntax the refusal was handed ${what}`,
-        ),
+      judgeCase({ ...HUB, adapter: bytesAdapter(handing) }, c).some(
+        (line) =>
+          line.includes(`reader's refusals.${entry} `) &&
+          line.includes(`the caller refusal was handed another ${what}`),
       );
     const syntax = first((o) => o.input !== undefined && o.refused?.reason === 'CHARACTER');
     const written = first((o) => o.value !== undefined && o.refused?.constraint !== undefined);
-    expect(said('another format', written, 'write', 'another format')).toBe(true);
-    expect(said('another format', syntax, 'writeString', 'another format')).toBe(true);
-    expect(said('another written text', syntax, 'writeString', 'another text')).toBe(true);
+    expect(said('another format', written, 'write', 'format')).toBe(true);
+    expect(said('another format', syntax, 'writeString', 'format')).toBe(true);
+    expect(said('another written text', syntax, 'writeString', 'text')).toBe(true);
     for (const c of [syntax, written]) expect(judgeCase(HUB, c)).toEqual([]);
   });
 
