@@ -76,8 +76,9 @@ its header says what a library's adapter gives. The copies may part until every 
 has moved. `test/hub/engine.test.ts` proves, by a small made-up library, each part of the contract
 this library's suite does not reach, each by a wrong answer it fails. `test/hub/bytes.ts` is this
 library's adapter: its four formats, their entry points, its refusals, the caller's refusals each
-read and write is asked through as well, the figures a run comes to (`COUNTS`), the package's
-exports the reader does not ask, each with why, and the capabilities it declares (`DECLARED`).
+read and write is asked through as well, the figures a run comes to (`COUNTS`) and the commit
+they are of (`PIN`), the package's exports the reader does not ask, each with why, and the
+capabilities it declares (`DECLARED`).
 `test/hub/bytes.test.ts` runs the suite through it, and proves by planted wrong answers each
 comparison over this library's cases. Each case's judge tells a tally every entry point it asks,
 and is faulted for one the case's shape requires and it did not ask, and for one it asked that the
@@ -85,7 +86,9 @@ shape does not require; the totals over the suite are held to exact figures, whi
 pin. It finds the hub where `LTR8_HUB_BYTES` names a checkout, or in the directory `LTR8_HUBS`
 names, or in `.references/hubs/`, or beside this repository. **A hub that is not found reads
 green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it.
-The commit is pinned in `scripts/fetch-references.sh`, and moving it is a change like any other.
+The commit is pinned in `scripts/fetch-references.sh`, which writes it to `PIN` beside the cases;
+the reader faults a checkout whose `PIN` is not the adapter's. Moving it is a change like any
+other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -219,7 +222,8 @@ Each is easy to break silently; the test that holds it is named.
 - **A caller's refusal is handed what the read or write was given**: a read's, the very text, the
   range and the format; a write's `syntax`, the caller's text and the format; a write's `length`,
   the format and the figures and nothing of the octets. What it answers is thrown, and no quiet
-  form or check calls it (`refusal.test.ts`, `test/hub/bytes.ts`).
+  form or check calls it (`refusal.test.ts`; `test/hub/` holds a read's and the adapter a
+  write's).
 - **A range is the text as given between `from` and `to`**, read as a text of that alone, with
   every index into the whole text; a range that is not one is a `RangeError` from every read, and
   is not clamped (`format.test.ts`, `reason.test.ts`, `test/hub/bytes.test.ts`).

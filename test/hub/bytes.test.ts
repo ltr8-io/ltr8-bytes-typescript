@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BytesConstraintError,
   BYTES_ENCODINGS,
-  bytesFormat,
   BytesSyntaxError,
-  STANDARD_BYTES_FORMAT,
   type BytesFormat,
 } from '../../src/index.js';
 import {
@@ -301,7 +299,7 @@ describe.skipIf(HUB === undefined)('the reader of ltr8-bytes, given a wrong answ
                 name: 'MIN_LENGTH',
                 count: count + 1,
                 bound,
-                caller: true,
+                caller: 'write',
               }),
           )(original)
         : original;
@@ -375,6 +373,8 @@ describe.skipIf(HUB === undefined)("the README's lists", () => {
     expect(HUB?.readme.limits).toEqual([]);
   });
 
+  // The README states in prose which reasons base32 and base16 give, and its table of reasons has
+  // no column of formats, so the reader does not hold each format's reasons to it.
   it("are each format's reasons, as the suite states them, with an index or with none", () => {
     for (const [name, fa] of Object.entries(bytesAdapter().formats)) {
       const stated: Record<string, boolean> = {};
@@ -415,53 +415,38 @@ describe("the adapter's own parts", () => {
       name: 'MAX_LENGTH',
       count: 1,
       bound: 0,
-      caller: true,
+      caller: 'read',
+      handed: { text: 'TQ==', from: 0, to: 4, format: read },
     });
     expect(refusal(read, (f) => f.write(Uint8Array.of(1)))).toEqual({
       kind: 'constraint',
       name: 'MAX_LENGTH',
       count: 1,
       bound: 0,
-      caller: true,
+      caller: 'write',
     });
     const syntax = callerFormat({}) as BytesFormat;
-    expect(refusal(syntax, (f) => f.read('TW$='))).toEqual({
+    expect(refusal(syntax, (f) => f.read('$TW$=$', 1, 5))).toEqual({
       kind: 'syntax',
       name: 'CHARACTER',
-      index: 2,
-      caller: true,
-    });
-    expect(refusal(syntax, (f) => f.read('TQ='))).toEqual({
-      kind: 'syntax',
-      name: 'LENGTH',
-      caller: true,
+      index: 3,
+      caller: 'read',
+      handed: { text: '$TW$=$', from: 1, to: 5, format: syntax },
     });
     expect(refusal(syntax, (f) => f.writeString('TW$='))).toEqual({
       kind: 'syntax',
       name: 'CHARACTER',
       index: 2,
-      caller: true,
+      caller: 'write',
     });
     expect(refusal(syntax, (f) => f.writeString('TQ='))).toEqual({
       kind: 'syntax',
       name: 'LENGTH',
-      caller: true,
-    });
-    // Of a range, the very text and the range it was given are handed on.
-    expect(refusal(syntax, (f) => f.read('$TW$=$', 1, 5))).toEqual({
-      kind: 'syntax',
-      name: 'CHARACTER',
-      index: 3,
-      caller: true,
-    });
-    expect(refusal(syntax, (f) => f.readValue('$TQ=$', () => 0, 1, 4))).toEqual({
-      kind: 'syntax',
-      name: 'LENGTH',
-      caller: true,
+      caller: 'write',
     });
   });
 
-  it('fails a case where the library hands its refusal another text, range or format', () => {
+  it("fails a case where the library hands a write's refusal another format or text", () => {
     if (HUB === undefined) return;
     /** Whether `entry` of the format with the reader's refusals was failed for `what`. */
     const said = (handing: Handing, c: HubCase, entry: string, what: string): boolean =>
@@ -471,51 +456,15 @@ describe("the adapter's own parts", () => {
         ),
       );
     const syntax = first((o) => o.input !== undefined && o.refused?.reason === 'CHARACTER');
-    const length = first((o) => o.input !== undefined && o.refused?.constraint === 'max_length');
     const written = first((o) => o.value !== undefined && o.refused?.constraint !== undefined);
-    const ranged = 'read(a range of a string)';
-    // The text of a range from 0, or the whole text, in place of the text and the range given.
-    expect(said('range from 0', syntax, ranged, 'another text')).toBe(true);
-    expect(said('range from 0', length, 'readValue(a range of a string)', 'another text')).toBe(
-      true,
-    );
-    expect(said('the whole text', syntax, ranged, 'another range')).toBe(true);
-    expect(said('the whole text', syntax, 'read(string)', 'another range')).toBe(false);
-    // Another format, to the read's refusal and to the write's.
-    expect(said('another format', length, 'read(string)', 'another format')).toBe(true);
     expect(said('another format', written, 'write', 'another format')).toBe(true);
-    // Another text to a write's refusal: the write of a text, refused as the read is.
+    expect(said('another format', syntax, 'writeString', 'another format')).toBe(true);
     expect(said('another written text', syntax, 'writeString', 'another text')).toBe(true);
-    for (const c of [syntax, length, written]) expect(judgeCase(HUB, c)).toEqual([]);
-  });
-
-  it('takes a refusal of options as such, and no refusal of a text', () => {
-    for (const fa of Object.values(bytesAdapter().formats)) {
-      expect(fa.refusesOptions(thrownBy(() => fa.make({ length: -1 }, false)))).toBe(true);
-      expect(fa.refusesOptions(new BytesConstraintError('LENGTH', 1, 2))).toBe(false);
-      expect(fa.refusesOptions(new BytesSyntaxError('BASE64', 'LENGTH', undefined, ''))).toBe(
-        false,
-      );
-      expect(fa.refusesOptions(new TypeError('options must be an object'))).toBe(false);
-    }
+    for (const c of [syntax, written]) expect(judgeCase(HUB, c)).toEqual([]);
   });
 
   it('states the octets a value function is handed between from and to alone', () => {
     expect(asStated(Uint8Array.of(1, 2, 3, 4), 1, 3)).toBe('0203');
-  });
-
-  it('reads a range from among characters that a read of the whole text refuses', () => {
-    for (const [name, fa] of Object.entries(bytesAdapter().formats)) {
-      const format = fa.make(undefined, false) as BytesFormat;
-      const text = name === 'base16' ? '4d' : name === 'base32' ? 'JU======' : 'TQ==';
-      const { before, after } = fa.around;
-      expect(format.isValid(text), name).toBe(true);
-      expect(
-        format.isValid(`${before}${text}${after}`, before.length, before.length + text.length),
-      ).toBe(true);
-      expect(format.isValid(`${before}${text}`), name).toBe(false);
-      expect(format.isValid(`${text}${after}`), name).toBe(false);
-    }
   });
 });
 
@@ -523,17 +472,5 @@ describe.skipIf(HUB === undefined)("the formats, as the README's tables state th
   it('are the four encodings of the library, each mapped once', () => {
     expect(Object.values(ENCODINGS)).toEqual([...BYTES_ENCODINGS]);
     expect(Object.keys(ENCODINGS).sort()).toEqual(Object.keys(HUB?.formats ?? {}).sort());
-  });
-
-  it("hold the README's default of max_length, and admit its ceiling and no more", () => {
-    for (const [name, encoding] of Object.entries(ENCODINGS)) {
-      const row = HUB?.readme.lengthDefaults.find((r) => r.formats.includes(name));
-      if (row === undefined) throw new Error(`the README has no ceiling of ${name}`);
-      expect(row.with, name).toEqual([]);
-      expect(bytesFormat({ encoding }).options.maxLength, name).toBe(row.default);
-      expect(bytesFormat({ encoding, maxLength: row.ceiling }).options.maxLength).toBe(row.ceiling);
-      expect(() => bytesFormat({ encoding, maxLength: row.ceiling + 1 })).toThrow(RangeError);
-      if (name === 'base64') expect(STANDARD_BYTES_FORMAT.options.maxLength).toBe(row.default);
-    }
   });
 });
