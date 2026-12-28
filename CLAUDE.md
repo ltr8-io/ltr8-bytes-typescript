@@ -28,10 +28,10 @@ Five rules are the project's:
   lacks as functions over it. Where the platform has no such type, or its type cannot hold the
   standard's value exactly, the library defines its own. The ports agree in their answers, not in
   their types.
-- **A parser refuses with a typed syntax exception** that carries a stable reason code and an
+- **A format refuses with a typed syntax exception** that carries a stable reason code and an
   index, and nothing returns null. The reason and the index are the contract between ports; the
-  message is this port's own. A check that answers a boolean, with no exception, may stand beside a
-  parser.
+  message is this port's own. A check that answers a boolean, with no exception, stands beside each
+  read and write.
 - **A change starts from an issue at the hub**, which a commit and a pull request name as
   `Refs ltr8-io/ltr8-bytes#N` and never close: an issue that names ports is closed at the hub,
   when its fix is released in every port it names. No issue is opened here, and no pull request is
@@ -204,33 +204,44 @@ Each is easy to break silently; the test that holds it is named.
 - **A refusal's reason and index are the contract.** An index is in UTF-16 units of the text given,
   and a refusal that names no position has no `index` field at all (`reason.test.ts`,
   `refusal.test.ts`).
-- **A refusal as data is the one the error carries**, for the functions and for a parser alike
-  (`refusal.test.ts`).
-- **Every refusal of a read is a `BytesParserError`**, a `BytesSyntaxError` or a
+- **A caller's refusal is handed what the read or write was given**: a read's, the very text, the
+  range and the format; a write's `syntax`, the caller's text and the format; a write's `length`,
+  the format and the figures and nothing of the octets. What it answers is thrown, and no quiet
+  form or check calls it (`refusal.test.ts`, `test/hub/bytes.judge.ts`).
+- **A range is the text as given between `from` and `to`**, read as a text of that alone, with
+  every index into the whole text; a range that is not one is a `RangeError` from every read, and
+  is not clamped (`format.test.ts`, `reason.test.ts`, `test/hub/bytes.judge.ts`).
+- **What a format writes it reads back**: a write is held to the bound a read is, and
+  `writeString` answers the text where `read` reads it and refuses it as `read` does
+  (`format.test.ts`, `length.test.ts`).
+- **Every refusal of a read or a write is a `BytesParserError`**, a `BytesSyntaxError` or a
   `BytesConstraintError`, which `isBytesParserError` tells from every other value, and a constraint
   carries the `bound` it held the text to (`parser-error.test.ts`). No refusal is a limit, the kind
   no option moves, and the hub's README lists none (`test/hub/bytes.test.ts`).
 - **No host decoder is called.** `atob`, `Buffer` and `Uint8Array.fromBase64` each take texts RFC
-  4648 does not write or refuse ones this library reads, and none gives an index. The typecheck keeps
-  them out of `src/`: `tsconfig.json`'s empty `types` and its `lib` of ES2023 alone name none of
-  them. That the answers are RFC 4648's is `equivalence.test.ts`'s, against an oracle of its own.
+  4648 does not write or refuse ones this library reads, and none gives an index. The typecheck
+  keeps them out of `src/`: `tsconfig.json`'s empty `types` and its `lib` of ES2023 alone name none
+  of them. That the answers are RFC 4648's is `equivalence.test.ts`'s, against an oracle of its own.
 - **Non-canonical trailing bits are read, and written as zero** (`text.test.ts`).
 - **The arrays are the caller's**: each read returns a new one, and none given is kept or changed
   (`text.test.ts`).
 - **The number of octets is judged before the text is read**, from its size in code points and its
   padding, in the order minimum, maximum, exact length: a text refused for its number makes no
-  array, whatever it holds. At most 16 MiB are read by default (`parser.test.ts`,
-  `length.test.ts`).
-- **Options that admit no number of octets make no parser**, and every violation is reported, in
-  the order they are judged (`parser.test.ts`).
+  array, whatever it holds. At most 16 MiB are read by default, and 128 MiB where `length` is set
+  and `maxLength` is not (`format.test.ts`, `length.test.ts`).
+- **`allowMissingPadding` reads base64 and base64url alone**: a text of whole quanta is read as
+  without it, and the options count its octets as without it; it set for base32 or base16 makes no
+  format (`missing-padding.test.ts`, `test/hub/bytes.test.ts`).
+- **Options that admit no number of octets make no format**, and every violation is reported, in
+  the order they are judged (`format.test.ts`).
 - **A refusal holds nothing of the input**, which may be a key or a token: its message states the
-  encoding, the reason, the index and a count, no field of an error or of a refusal as data holds
-  the text or a character of it, and no error has a cause. It is safe to log whatever the text
-  holds, and a caller that shows its text quotes it itself (`no-input.test.ts`,
-  `refusal-message.test.ts`).
-- **Every case of the hub's suite runs and passes, but those of octets that are no UTF-8**, which
+  encoding, the reason, the index and a count, no field of an error holds the text or a character of
+  it, and no error has a cause. It is safe to log whatever the text holds, and a caller that shows
+  its text quotes it itself (`no-input.test.ts`, `refusal-message.test.ts`).
+- **Every case of the hub's suite runs and passes, but those that hold octets to read**, which
   are skipped (`test/hub/bytes.test.ts`), and the reader of the suite reports a planted fault
   (`test/hub/planted.test.ts`). Every read takes a `string`, so the port declares that it lacks the
-  capability `octets`, and no other. The first asserts how many cases run and how many are skipped.
-  A failing case is a defect of the library or of the case, and either is an issue at the hub:
-  neither the reader nor the case is bent to pass.
+  capability `octets`, and no other. Each case is asked of every read, of the text whole and of a
+  range of a larger text, and its octets of every write. The first asserts how many cases run and
+  how many are skipped. A failing case is a defect of the library or of the case, and either is an
+  issue at the hub: neither the reader nor the case is bent to pass.

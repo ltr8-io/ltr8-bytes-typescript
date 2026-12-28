@@ -33,16 +33,14 @@ import { createRequire } from 'node:module';
 // The surface is what test/surface.test.ts lists, in both forms of the package.
 const expected = [
   'BYTES_ENCODINGS',
+  'BYTES_READ_REFUSAL',
+  'BYTES_WRITE_REFUSAL',
   'BytesConstraintError',
   'BytesSyntaxError',
+  'STANDARD_BYTES_FORMAT',
+  'bytesFormat',
   'bytesOptionViolations',
-  'bytesParser',
-  'bytesRefusal',
-  'bytesText',
   'isBytesParserError',
-  'isValidBytes',
-  'parseBytes',
-  'tryParseBytes',
 ]
   .sort()
   .join();
@@ -53,6 +51,14 @@ if (Object.keys(esm).sort().join() !== expected) {
 const cjs = createRequire(import.meta.url)('@ltr8/bytes');
 if (Object.keys(cjs).sort().join() !== expected) {
   throw new Error(`CommonJS: exports ${Object.keys(cjs).join()}`);
+}
+
+// Each form reads and writes, by its own format of no option.
+for (const [form, bytes] of [['ESM', esm], ['CommonJS', cjs]]) {
+  const format = bytes.bytesFormat({ encoding: 'BASE16' });
+  if (format.write(format.read('4d616e')) !== '4d616e' || bytes.STANDARD_BYTES_FORMAT.read('TWFu').length !== 3) {
+    throw new Error(`${form}: a format does not read and write`);
+  }
 }
 EOF
 echo "==> loads as an ES module and as CommonJS"

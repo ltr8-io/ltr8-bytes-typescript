@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   BytesConstraintError,
-  bytesParser,
+  bytesFormat,
   BytesSyntaxError,
-  parseBytes,
   type BytesEncoding,
 } from '../src/index.js';
+import { formatOf } from './support.js';
 
 /**
  * A refusal's message names the encoding, what was wrong, the index and a count, and nothing of
@@ -13,7 +13,7 @@ import {
  */
 function messageOf(text: string, encoding: BytesEncoding): string {
   try {
-    parseBytes(text, encoding);
+    formatOf(encoding).read(text);
   } catch (e) {
     if (e instanceof BytesSyntaxError) {
       return e.message;
@@ -61,9 +61,9 @@ describe('the message of a refusal', () => {
   it('a refused number of octets says how many there are and what refused them', () => {
     const messages: string[] = [];
     for (const read of [
-      () => bytesParser('BASE32', { minLength: 2 }).parse('MY======'),
-      () => bytesParser('BASE16', { maxLength: 4 }).parse('aabbccddee'),
-      () => bytesParser('BASE64', { length: 32 }).parse('TWFu'),
+      () => bytesFormat({ encoding: 'BASE32', minLength: 2 }).read('MY======'),
+      () => bytesFormat({ encoding: 'BASE16', maxLength: 4 }).read('aabbccddee'),
+      () => bytesFormat({ encoding: 'BASE64', length: 32 }).read('TWFu'),
     ]) {
       try {
         read();
@@ -79,5 +79,35 @@ describe('the message of a refusal', () => {
       '5 octets are more than maxLength 4',
       '3 octets are not length 32',
     ]);
+  });
+});
+
+describe('the message of a refusal of a range', () => {
+  it('counts the range, not the whole text', () => {
+    let message = '';
+    try {
+      formatOf('BASE64').read('xxxxTWFxxxx', 4, 7);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe('expected base64 in a multiple of 4 characters, found 3');
+  });
+
+  it('a constraint counts octets by the code points of the range, a character beyond the BMP one', () => {
+    const format = bytesFormat({ encoding: 'BASE16', maxLength: 1 });
+    for (const read of [
+      () => format.read('\u{1f600}abc'),
+      () => format.read('xx\u{1f600}abcxx', 2, 7),
+    ]) {
+      let refused: unknown;
+      try {
+        read();
+      } catch (e) {
+        refused = e;
+      }
+      expect(refused).toBeInstanceOf(BytesConstraintError);
+      expect(refused).toMatchObject({ constraint: 'MAX_LENGTH', count: 2, bound: 1 });
+      expect((refused as Error).message).toBe('2 octets are more than maxLength 1');
+    }
   });
 });
