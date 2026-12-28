@@ -76,7 +76,8 @@ its header says what a library's adapter gives. The copies may part until every 
 has moved. `test/hub/engine.test.ts` proves, by a small made-up library, each part of the contract
 this library's suite does not reach, each by a wrong answer it fails. `test/hub/bytes.ts` is this
 library's adapter: its four formats, their entry points, its refusals, the caller's refusals each
-read and write is asked through as well, and the figures a run comes to (`COUNTS`).
+read and write is asked through as well, the figures a run comes to (`COUNTS`), the package's
+exports the reader does not ask, each with why, and the capabilities it declares (`DECLARED`).
 `test/hub/bytes.test.ts` runs the suite through it, and proves by planted wrong answers each
 comparison over this library's cases. Each case's judge tells a tally every entry point it asks,
 and is faulted for one the case's shape requires and it did not ask, and for one it asked that the

@@ -11,6 +11,7 @@ import {
   bytesAdapter,
   CallerRefusal,
   COUNTS,
+  DECLARED,
   ENCODINGS,
   optionsOf,
   READ,
@@ -35,7 +36,8 @@ import {
 
 describeHubSuite(bytesAdapter());
 describeHubSuite({ ...bytesAdapter(), counts: { ...COUNTS, run: COUNTS.run - 1 } }, true);
-describeReaderProofs(bytesAdapter());
+// The port declares octets alone, as the hub's docs/differences.md states.
+describeReaderProofs(bytesAdapter(), DECLARED);
 
 const SUITE = hubCases('ltr8-bytes');
 const OPENED = 'directory' in SUITE ? openHub(bytesAdapter(), SUITE.directory) : undefined;
@@ -112,74 +114,157 @@ const ofLength = (c: HubCase) =>
   c.input !== undefined && c.refused?.constraint === 'max_length' && c.refused.count !== undefined;
 
 describe.skipIf(HUB === undefined)('the reader of ltr8-bytes, given a wrong answer', () => {
-  it('fails a read refused for another reason, at another index, or of another kind', () => {
-    const c = first((o) => o.format === 'base64' && o.refused?.reason === 'PADDING');
-    expect(
-      planted(
-        c,
-        'read',
-        rewritten((e) => e),
-      ),
-    ).toEqual([]);
-    expect(
-      planted(
-        c,
-        'read',
-        rewritten((e) => syntax('CHARACTER', e.index)),
-      ),
-    ).not.toEqual([]);
-    expect(
-      planted(
-        c,
-        'read',
-        rewritten((e) => syntax('PADDING', (e.index ?? 0) + 1)),
-      ),
-    ).not.toEqual([]);
-    expect(
-      planted(
-        c,
-        'read',
-        rewritten(() => syntax('PADDING', undefined)),
-      ),
-    ).not.toEqual([]);
-    expect(
-      planted(
-        c,
-        'read',
-        rewritten(() => new BytesConstraintError('LENGTH', 1, 1)),
-      ),
-    ).not.toEqual([]);
-    const length = first((o) => o.format === 'base32' && o.refused?.reason === 'LENGTH');
-    expect(
-      planted(
-        length,
-        'read',
-        rewritten(() => syntax('LENGTH', 0)),
-      ),
-    ).not.toEqual([]);
-  });
-
-  it('fails a refusal for a length of another count, another unit or another bound', () => {
-    const c = first(
+  // Each plant below fails by one comparison of the reader alone: a PADDING case of ASCII whose
+  // index moved by one still stands on a character of the text, so it fails on the index and not
+  // on a place outside the text.
+  const padding = () =>
+    first(
+      (o) =>
+        o.format === 'base64' &&
+        o.refused?.reason === 'PADDING' &&
+        o.input !== undefined &&
+        /^[\x21-\x7e]*$/u.test(o.input) &&
+        (o.refused.index ?? 0) + 1 < o.input.length,
+    );
+  const lengthCase = () => first((o) => o.format === 'base32' && o.refused?.reason === 'LENGTH');
+  const ofMaximum = () =>
+    first(
       (o) =>
         o.format === 'base64' &&
         ofLength(o) &&
         o.input !== undefined &&
         o.input.length !== o.refused?.count,
     );
-    const count = c.refused?.count ?? 0;
+  const maximum = (c: HubCase) => {
     const set = c.options?.max_length;
-    const bound = typeof set === 'number' ? set : 16_777_216;
-    const error = (n: number, b: number) => () => new BytesConstraintError('MAX_LENGTH', n, b);
-    expect(planted(c, 'read', refusing(error(count, bound)))).toEqual([]);
-    expect(planted(c, 'read', refusing(error(count + 1, bound)))).not.toEqual([]);
-    expect(planted(c, 'read', refusing(error(c.input?.length ?? 0, bound)))).not.toEqual([]);
-    expect(planted(c, 'read', refusing(error(count, bound + 1)))).not.toEqual([]);
+    return typeof set === 'number' ? set : 16_777_216;
+  };
+  const constraint = (name: string, count: number, bound: number) => () =>
+    new BytesConstraintError(name as never, count, bound);
+  const withFigure = <E extends object>(error: E, figure: object): E =>
+    Object.assign(error, figure);
+
+  it('passes a syntax refusal as the library gives it', () => {
+    expect(
+      planted(
+        padding(),
+        'read',
+        rewritten((e) => e),
+      ),
+    ).toEqual([]);
+  });
+
+  it('fails a read refused for another reason', () => {
+    expect(
+      planted(
+        padding(),
+        'read',
+        rewritten((e) => syntax('CHARACTER', e.index)),
+      ),
+    ).not.toEqual([]);
+  });
+
+  it('fails a read refused at another index, on a character of the text', () => {
+    expect(
+      planted(
+        padding(),
+        'read',
+        rewritten((e) => syntax('PADDING', (e.index ?? 0) + 1)),
+      ),
+    ).not.toEqual([]);
+  });
+
+  it('fails a read refused with no index where one is due', () => {
+    expect(
+      planted(
+        padding(),
+        'read',
+        rewritten(() => syntax('PADDING', undefined)),
+      ),
+    ).not.toEqual([]);
+  });
+
+  it('fails a read refused with an index where none is due', () => {
+    expect(
+      planted(
+        lengthCase(),
+        'read',
+        rewritten(() => syntax('LENGTH', 0)),
+      ),
+    ).not.toEqual([]);
+  });
+
+  it('fails a syntax refusal that carries a count', () => {
+    expect(
+      planted(
+        lengthCase(),
+        'read',
+        rewritten((e) => withFigure(e, { count: 1 })),
+      ),
+    ).not.toEqual([]);
+  });
+
+  // A constraint of the reason's own name, at its index and with no figure else, so that the kind
+  // alone parts it from the case's.
+  it('fails a read refused as a constraint where the case states a reason', () => {
+    expect(
+      planted(
+        padding(),
+        'read',
+        rewritten((e) =>
+          withFigure(constraint('PADDING', 1, 1)(), {
+            index: e.index,
+            count: undefined,
+            bound: undefined,
+          }),
+        ),
+      ),
+    ).not.toEqual([]);
+  });
+
+  it('passes a refusal for a length as the library gives it', () => {
+    const c = ofMaximum();
+    const count = c.refused?.count ?? 0;
+    expect(planted(c, 'read', refusing(constraint('MAX_LENGTH', count, maximum(c))))).toEqual([]);
+  });
+
+  it('fails a refusal for a length of another count', () => {
+    const c = ofMaximum();
+    const count = c.refused?.count ?? 0;
+    expect(
+      planted(c, 'read', refusing(constraint('MAX_LENGTH', count + 1, maximum(c)))),
+    ).not.toEqual([]);
+  });
+
+  it("fails a refusal for a length that counts the text's UTF-16 units", () => {
+    const c = ofMaximum();
+    expect(
+      planted(c, 'read', refusing(constraint('MAX_LENGTH', c.input?.length ?? 0, maximum(c)))),
+    ).not.toEqual([]);
+  });
+
+  it('fails a refusal for a length of another bound', () => {
+    const c = ofMaximum();
+    const count = c.refused?.count ?? 0;
+    expect(
+      planted(c, 'read', refusing(constraint('MAX_LENGTH', count, maximum(c) + 1))),
+    ).not.toEqual([]);
+  });
+
+  it('fails a refusal for a length of another constraint', () => {
+    const c = ofMaximum();
+    const count = c.refused?.count ?? 0;
+    expect(planted(c, 'read', refusing(constraint('LENGTH', count, maximum(c))))).not.toEqual([]);
+  });
+
+  it('fails a refusal for a length that carries an index', () => {
+    const c = ofMaximum();
+    const count = c.refused?.count ?? 0;
     expect(
       planted(
         c,
         'read',
-        refusing(() => new BytesConstraintError('LENGTH', count, bound)),
+        refusing(() => withFigure(constraint('MAX_LENGTH', count, maximum(c))(), { index: 0 })),
       ),
     ).not.toEqual([]);
   });

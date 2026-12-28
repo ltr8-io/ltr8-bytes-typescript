@@ -9,6 +9,7 @@ import {
   type BytesReadRefusal,
   type BytesWriteRefusal,
 } from '../../src/index.js';
+import * as PACKAGE from '../../src/index.js';
 import {
   type Adapter,
   base16,
@@ -19,8 +20,10 @@ import {
   type Listing,
   octetsOf,
   type Options,
+  type PackageExports,
   type PortRefusal,
   type ReadEntry,
+  refusalFigures,
   type RefusalKind,
   type WriteEntry,
 } from './suite.js';
@@ -91,26 +94,19 @@ export const WRITE: BytesWriteRefusal = {
   length: (_format, constraint, count, bound) => caller('constraint', constraint, { count, bound }),
 };
 
-/** The library's refusal, or the reader's, in what was thrown. */
+/**
+ * The library's refusal, or the reader's, in what was thrown: its reason or its constraint, and
+ * each figure the error holds, its index, its count and its bound, whatever its kind
+ * (`refusalFigures`), so that a figure where none is due fails.
+ */
 export function refusalOf(thrown: unknown): PortRefusal | undefined {
   if (thrown instanceof CallerRefusal) return thrown.refusal;
+  const figures = refusalFigures(thrown);
   if (thrown instanceof BytesSyntaxError) {
-    return {
-      kind: 'syntax',
-      name: thrown.reason,
-      ...(thrown.index === undefined ? {} : { index: thrown.index }),
-      caller: false,
-    };
+    return { kind: 'syntax', name: thrown.reason, ...figures, caller: false };
   }
   if (thrown instanceof BytesConstraintError) {
-    return {
-      kind: 'constraint',
-      name: thrown.constraint,
-      count: thrown.count,
-      // Every constraint of this library is a length, and its refusal holds the bound.
-      ...(thrown.bound === undefined ? {} : { bound: thrown.bound }),
-      caller: false,
-    };
+    return { kind: 'constraint', name: thrown.constraint, ...figures, caller: false };
   }
   return undefined;
 }
@@ -253,6 +249,29 @@ const ASKED: Readonly<Record<string, number>> = {
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 export const COUNTS: Counts = { run: 5_907, skipped: { octets: 859 }, asked: ASKED };
 
+const REFUSAL_CLASS = "a class of the library's refusals, which the adapter's refusal reads";
+const LIBRARY_REFUSAL =
+  "the library's own refusal, for which the reader puts its caller refusals in its place; " +
+  'test/refusal.test.ts asks it';
+
+/** The package's exports the reader does not ask, each with why. */
+const EXPORTS: PackageExports = {
+  index: PACKAGE,
+  setAside: {
+    BytesSyntaxError: REFUSAL_CLASS,
+    BytesConstraintError: REFUSAL_CLASS,
+    BYTES_READ_REFUSAL: LIBRARY_REFUSAL,
+    BYTES_WRITE_REFUSAL: LIBRARY_REFUSAL,
+    isBytesParserError: "a guard of the library's refusals; test/parser-error.test.ts asks it",
+    BYTES_ENCODINGS:
+      'the names of the four encodings, which the adapter maps from the formats; ' +
+      'test/surface.test.ts asks it',
+  },
+};
+
+/** The capabilities this port declares lacking, as the hub's docs/differences.md states them. */
+export const DECLARED: readonly string[] = ['octets'];
+
 /** The cases of the hub's own capability `allow_missing_padding` (The capabilities). */
 export function missingPadding(c: HubCase): boolean {
   return (
@@ -264,6 +283,7 @@ export function missingPadding(c: HubCase): boolean {
 export function bytesAdapter(): Adapter {
   return {
     hub: 'ltr8-bytes',
+    exports: EXPORTS,
     formats: Object.fromEntries(Object.keys(ENCODINGS).map((name) => [name, format(name)])),
     declared: { octets: 'its reads take a string, and none takes octets' },
     own: { allow_missing_padding: missingPadding },
