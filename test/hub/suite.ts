@@ -16,12 +16,13 @@
  *   the README lists of it (its options, reasons, constraints, which constraints are on the text
  *   and which lengths are of two units, whether an accepted read holds `written`); how the port
  *   makes its format from a case's options, with the library's refusals or with the reader's own
- *   caller refusals; its standard format; its reads, writes and checks, each by the name of the
- *   member the reader calls, with how its answer is held to a case; the library's refusal in what
- *   a read or a write threw, as a {@link PortRefusal}; how the port's value is made from a case's
- *   `value`, and the value read as a case states one; the texts about a range, and whether its
- *   reads take octets; and, where the README says so, the options of a read again, the run of
- *   digits a text holds and the default of the option that bounds it.
+ *   caller refusals, or whether it takes no caller's refusal; its standard format; its reads,
+ *   writes and checks, each by the name of the member the reader calls, with how it refuses, by
+ *   throwing, by answering nothing or by answering why, and how its answer is held to a case; the
+ *   library's refusal in what a read or a write threw, as a {@link PortRefusal}; how the port's
+ *   value is made from a case's `value`, and the value read as a case states one; the texts about
+ *   a range, and whether its reads take octets; and, where the README says so, the options of a
+ *   read again, the run of digits a text holds and the default of the option that bounds it.
  * - `declared`: the capabilities the port lacks, as the hub's `docs/differences.md` states them.
  * - `own`: what in a case marks each capability of the hub's own.
  * - `differences`: the cases the port answers otherwise, each with the hub's issue.
@@ -225,6 +226,14 @@ export interface WriteEntry {
   readonly args: (fields: Json, held: unknown, place?: Place) => readonly unknown[] | undefined;
   /** The arguments of the check; those of the write, with no place, by default. */
   readonly checkArgs?: (fields: Json, held: unknown) => readonly unknown[] | undefined;
+  /**
+   * How a write of its text refuses: `raising` by throwing, the default; `quiet` by answering
+   * `undefined`, held to the verdict alone; `refusal` by answering why as data, or `undefined`
+   * where it writes, held to the kind and the name of {@link refusal}'s answer.
+   */
+  readonly kind?: 'raising' | 'quiet' | 'refusal';
+  /** Of a `refusal` write, the refusal its answer states. */
+  readonly refusal?: (answer: object) => PortRefusal | undefined;
 }
 
 /** A sink a write appends to: made holding a text, and read back. */
@@ -252,6 +261,12 @@ export interface FormatAdapter {
    * `caller` set. Throws where the options make no format.
    */
   readonly make: (options: Options | undefined, caller: boolean) => object;
+  /**
+   * Whether the format takes a caller's refusal, so that the reader asks a format of its own
+   * refusals beside the library's; `true` where unset. Where `false`, {@link make} throws where
+   * `caller` is set, and one that makes a format then is a fault of the adapter.
+   */
+  readonly callerRefusals?: boolean;
   /**
    * The format of no option the library holds, asked beside the one made where a case sets none.
    */
@@ -2313,6 +2328,15 @@ function countRule(refused: Refusal): CountRule {
   return refused.count === undefined ? 'absent' : { is: refused.count };
 }
 
+/** Whether a port's refusal is of another kind or name than the one expected, or `undefined`. */
+function kindOrNameDiffers(port: PortRefusal, expected: Expected): string | undefined {
+  const asConstraint = port.kind === 'constraint' || expected.name !== expected.name.toUpperCase();
+  const named = asConstraint
+    ? namesConstraint(port.name, expected.name)
+    : port.name === expected.name;
+  return port.kind !== expected.kind || !named ? 'another kind or name' : undefined;
+}
+
 /**
  * What differs between the port's refusal and the one the contract asks, or `undefined`: its
  * kind, its name, whether the reader's caller refusal or the library's made it, its index, its
@@ -2324,11 +2348,8 @@ export function refusalDiffers(
   caller: boolean,
   index?: (at: number) => number,
 ): string | undefined {
-  const asConstraint = port.kind === 'constraint' || expected.name !== expected.name.toUpperCase();
-  const named = asConstraint
-    ? namesConstraint(port.name, expected.name)
-    : port.name === expected.name;
-  if (port.kind !== expected.kind || !named) return 'another kind or name';
+  const other = kindOrNameDiffers(port, expected);
+  if (other !== undefined) return other;
   if (port.caller !== caller) {
     return caller
       ? "the library's refusal, and not the reader's caller refusal"
@@ -2403,6 +2424,16 @@ function askedFormats(
   asked.push({ name: fa.factory, format: made.value, caller: false });
   if (standard && options === undefined && fa.standard !== undefined) {
     asked.push({ name: fa.standard.name, format: fa.standard.format, caller: false });
+  }
+  if (fa.callerRefusals === false) {
+    // The declaration is held to the adapter: a format of no caller's refusal is made of none.
+    if ('value' in outcomeOf(() => fa.make(options, true))) {
+      out.push(
+        `${fa.factory} is said to take no caller's refusal, and the adapter made a format of ` +
+          "the reader's refusals",
+      );
+    }
+    return asked;
   }
   const callerAsLibrary = hub.plant?.callerAsLibrary === true;
   const caller = outcomeOf(() => fa.make(options, !callerAsLibrary));
@@ -2563,6 +2594,18 @@ function judgeWrites(
 ): void {
   const verdictAlone = hub.adapter.declared?.[WRITE_REASONS_CAPABILITY] !== undefined;
   const suffix = again ? ' again' : '';
+  const asking = (fa.writes ?? []).filter((entry) => entry.args(fields, held) !== undefined);
+  if (
+    'kind' in expected &&
+    expected.kind === 'unwritable' &&
+    asking.length > 0 &&
+    asking.every((entry) => entry.kind === 'quiet')
+  ) {
+    out.push(
+      `the adapter's writes of ${fa.factory} are all quiet, so none gives the writer's reason ` +
+        expected.name,
+    );
+  }
   for (const asked of writers) {
     for (const entry of fa.writes ?? []) {
       if (entry.args(fields, held) === undefined) continue;
@@ -2585,6 +2628,50 @@ function judgeWrites(
         }
       }
     }
+  }
+}
+
+/** Holds a write that refuses by its answer, `quiet` or `refusal`, to what it is asked. */
+function judgeAnswered(
+  entry: WriteEntry,
+  kind: 'quiet' | 'refusal',
+  name: string,
+  outcome: Outcome<unknown>,
+  expected: WriteExpected,
+  verdictAlone: boolean,
+  out: string[],
+): void {
+  if ('thrown' in outcome) {
+    out.push(`${name} threw ${describeThrown(outcome.thrown)}, and it raises nothing`);
+    return;
+  }
+  const answer = outcome.value;
+  if (kind === 'quiet') {
+    if ('text' in expected) {
+      if (answer !== expected.text) {
+        const said = answer === undefined ? 'refused' : `wrote ${answerText(answer)}`;
+        out.push(`${name} ${said}, expected ${JSON.stringify(expected.text)}`);
+      }
+    } else if (answer !== undefined) {
+      out.push(`${name} wrote ${answerText(answer)}, expected ${expectedText(expected)}`);
+    }
+    return;
+  }
+  if ('text' in expected) {
+    if (answer !== undefined) out.push(`${name} answered ${answerText(answer)}, and it writes`);
+    return;
+  }
+  if (typeof answer !== 'object' || answer === null) {
+    out.push(`${name} answered ${answerText(answer)}, expected ${expectedText(expected)}`);
+    return;
+  }
+  if (verdictAlone) return;
+  const port = entry.refusal?.(answer);
+  const differs = port === undefined ? 'no refusal' : kindOrNameDiffers(port, expected);
+  if (differs !== undefined) {
+    out.push(
+      `${name} answered ${answerText(answer)}: ${differs}, expected ${expectedText(expected)}`,
+    );
   }
 }
 
@@ -2622,6 +2709,11 @@ function judgeWrite(
   const args = entry.args(fields, held, place) ?? [];
   const outcome = outcomeOf(() => callMember(asked.format, entry.name, args));
   const left = sink === undefined ? undefined : sink.text(kept);
+  const kind = entry.kind ?? 'raising';
+  if (kind !== 'raising') {
+    judgeAnswered(entry, kind, name, outcome, expected, verdictAlone, out);
+    return;
+  }
   if ('thrown' in outcome) {
     const port = fa.refusal(outcome.thrown);
     if (port === undefined) {
@@ -2987,7 +3079,7 @@ function judgeOptionsRefused(hub: Hub, fa: FormatAdapter, c: HubCase, out: strin
     }
   }
   if (hub.plant?.drop === fa.factory) return;
-  for (const caller of [false, true]) {
+  for (const caller of fa.callerRefusals === false ? [false] : [false, true]) {
     noteAsked(fa.factory);
     const made = outcomeOf(() => fa.make(c.options, caller));
     if ('value' in made) {
@@ -3276,6 +3368,10 @@ export function reportLine(hub: Hub, run: Run, faults: number): string {
   const lacked = declared.filter((capability) => !ANSWERS.includes(capability));
   const answers = declared.filter((capability) => ANSWERS.includes(capability));
   const skipped = [...run.skipped.values()].reduce((sum, n) => sum + n, 0);
+  const uncalled = Object.entries(hub.adapter.formats)
+    .filter(([, fa]) => fa.callerRefusals === false)
+    .map(([name]) => name)
+    .sort();
   const skips =
     lacked.length === 0
       ? 'no capability declared'
@@ -3285,7 +3381,8 @@ export function reportLine(hub: Hub, run: Run, faults: number): string {
     `${String(run.run)} cases run, ${String(run.run - run.failed - run.differing)} passed, ` +
     `${String(run.failed)} failed, ${String(run.differing)} listed as differences, ` +
     `${String(skipped)} skipped (${skips}), ${String(faults)} faults` +
-    (answers.length === 0 ? '' : `, declaring of an answer ${answers.join(', ')}`)
+    (answers.length === 0 ? '' : `, declaring of an answer ${answers.join(', ')}`) +
+    (uncalled.length === 0 ? '' : `, taking no caller's refusal ${uncalled.join(', ')}`)
   );
 }
 
@@ -3504,7 +3601,9 @@ export function describeReaderProofs(adapter: Adapter): void {
     for (const [name, fa] of Object.entries(adapter.formats)) {
       it(`asks each member of ${name}'s formats, and no member they lack`, () => {
         expect(functionMembers(fa.make(undefined, false))).toEqual(entryNames(fa));
-        expect(functionMembers(fa.make(undefined, true))).toEqual(entryNames(fa));
+        if (fa.callerRefusals !== false) {
+          expect(functionMembers(fa.make(undefined, true))).toEqual(entryNames(fa));
+        }
         if (fa.standard !== undefined) {
           expect(functionMembers(fa.standard.format)).toEqual(entryNames(fa));
         }
@@ -3550,7 +3649,10 @@ export function describeReaderProofs(adapter: Adapter): void {
       const refused = hub.suite.files
         .flatMap((file) => file.cases)
         .find((o) => o.format === name && o.refused?.reason !== undefined && o.input !== undefined);
-      if (refused !== undefined) {
+      if (fa.callerRefusals === false) {
+        it.skip(`fails a case of ${name} where the reader's caller refusal is not the one that refuses: ${name} takes no caller's refusal`, () =>
+          undefined);
+      } else if (refused !== undefined) {
         it(`fails a case of ${name} where the reader's caller refusal is not the one that refuses`, () => {
           const planted: Hub = { ...hub, plant: { callerAsLibrary: true } };
           expect(judgeCase(hub, refused)).toEqual([]);

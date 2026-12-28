@@ -227,6 +227,14 @@ function tenthsFormat(options: TenthsOptions = {}) {
     isWritable: (held: { readonly n: number }) => typeof spell(held.n) === 'string',
     writeParts: (n: number) => written({ n }),
     isWritableParts: (n: number) => typeof spell(n) === 'string',
+    tryWrite: (held: { readonly n: number }) => {
+      const spelt = spell(held.n);
+      return typeof spelt === 'string' ? spelt : undefined;
+    },
+    whyNotWritten: (held: { readonly n: number }) => {
+      const spelt = spell(held.n);
+      return typeof spelt === 'string' ? undefined : Object.freeze({ ...spelt });
+    },
     appendTo: (sink: { text: string }, held: { readonly n: number }) => {
       sink.text += written(held);
     },
@@ -364,6 +372,13 @@ const TENTHS: FormatAdapter = {
   writes: [
     { name: 'write', check: 'isWritable', args: (_fields, held) => [held] },
     { name: 'writeParts', check: 'isWritableParts', args: (fields) => [n(fields)] },
+    { name: 'tryWrite', kind: 'quiet', args: (_fields, held) => [held] },
+    {
+      name: 'whyNotWritten',
+      kind: 'refusal',
+      args: (_fields, held) => [held],
+      refusal: (answer) => ({ ...(answer as Refused), caller: false }),
+    },
     {
       name: 'appendTo',
       into: 'sink',
@@ -435,7 +450,11 @@ const WORD: FormatAdapter = {
     answersWhether: true,
   },
   factory: 'WORD_FORMAT',
-  make: () => WORD_FORMAT,
+  callerRefusals: false,
+  make: (_options, caller) => {
+    if (caller) throw new TypeError('WORD_FORMAT takes no caller refusal');
+    return WORD_FORMAT;
+  },
   refusesOptions: () => false,
   reads: [{ name: 'isValid', kind: 'whether' }],
   refusal: refusalOf,
@@ -604,14 +623,14 @@ const ASKED: Readonly<Record<string, number>> = {
   'appendTo again': 13,
   encodeInto: 44,
   'encodeInto again': 13,
-  'isValid(UTF-8)': 60,
-  'isValid(a range of UTF-8)': 60,
-  'isValid(a range of a string)': 74,
+  'isValid(UTF-8)': 58,
+  'isValid(a range of UTF-8)': 58,
+  'isValid(a range of a string)': 72,
   'isValid(a range of octets)': 6,
-  'isValid(a view of UTF-8)': 60,
+  'isValid(a view of UTF-8)': 58,
   'isValid(a view of octets)': 6,
   'isValid(octets)': 6,
-  'isValid(string)': 74,
+  'isValid(string)': 72,
   isWritable: 58,
   'isWritable again': 13,
   isWritableParts: 44,
@@ -664,6 +683,10 @@ const ASKED: Readonly<Record<string, number>> = {
   writeParts: 44,
   'writeParts again': 13,
   writeString: 56,
+  tryWrite: 44,
+  'tryWrite again': 13,
+  whyNotWritten: 44,
+  'whyNotWritten again': 13,
 };
 
 const COUNTS: Counts = { run: 43, skipped: {}, asked: ASKED };
@@ -973,6 +996,97 @@ describe('the reader of a made-up library', () => {
     });
   });
 
+  it('fails a quiet write that writes where the case refuses, and a refusal write of another reason', () => {
+    const negative = ALL.find((o) => o.value !== undefined && o.refused?.reason === 'NEGATIVE');
+    expect(negative).toBeDefined();
+    if (negative === undefined) return;
+    expect(judgeCase(HUB, negative)).toEqual([]);
+    expect(
+      plantedIn(
+        negative.id,
+        'tryWrite',
+        answering(() => '5'),
+      ),
+    ).not.toEqual([]);
+    expect(
+      plantedIn(
+        negative.id,
+        'whyNotWritten',
+        answering(() => Object.freeze({ kind: 'unwritable', name: 'OTHER' })),
+      ),
+    ).not.toEqual([]);
+    const written = ALL.find((o) => o.format === 'tenths' && o.value !== undefined && o.written);
+    expect(written).toBeDefined();
+    if (written === undefined) return;
+    expect(
+      plantedIn(
+        written.id,
+        'tryWrite',
+        answering(() => '999'),
+      ),
+    ).not.toEqual([]);
+    expect(
+      plantedIn(
+        written.id,
+        'whyNotWritten',
+        answering(() => Object.freeze({ kind: 'unwritable', name: 'NEGATIVE' })),
+      ),
+    ).not.toEqual([]);
+    // Where every write of a format is quiet, none can give the writer's reason.
+    const quiet: Hub = {
+      ...HUB,
+      adapter: {
+        ...ADAPTER,
+        formats: {
+          ...ADAPTER.formats,
+          tenths: { ...TENTHS, writes: (TENTHS.writes ?? []).filter((w) => w.kind === 'quiet') },
+        },
+      },
+    };
+    expect(judgeCase(quiet, negative)).toContain(
+      "the adapter's writes of tenthsFormat are all quiet, so none gives the writer's reason NEGATIVE",
+    );
+  });
+
+  it("faults a format said to take no caller's refusal that the adapter makes one of", () => {
+    const c = ALL.find((o) => o.format === 'tenths' && o.accepted !== undefined);
+    expect(c).toBeDefined();
+    if (c === undefined) return;
+    const declared: Hub = {
+      ...HUB,
+      adapter: {
+        ...ADAPTER,
+        formats: { ...ADAPTER.formats, tenths: { ...TENTHS, callerRefusals: false } },
+      },
+    };
+    expect(judgeCase(declared, c)).toContain(
+      "tenthsFormat is said to take no caller's refusal, and the adapter made a format of the " +
+        "reader's refusals",
+    );
+    // Such a format is made once of options refused, and never of the reader's refusals.
+    const none: Hub = {
+      ...HUB,
+      adapter: {
+        ...ADAPTER,
+        formats: {
+          ...ADAPTER.formats,
+          tenths: {
+            ...TENTHS,
+            callerRefusals: false,
+            make: (options, caller) => {
+              if (caller) throw new TypeError('no caller refusal');
+              return TENTHS.make(options, false);
+            },
+          },
+        },
+      },
+    };
+    const refused = ALL.find((o) => o.format === 'tenths' && o.refused?.options === true);
+    expect(refused).toBeDefined();
+    if (refused !== undefined) expect(judgeCase(none, refused)).toEqual([]);
+    expect(judgeCase(none, c)).toEqual([]);
+  });
+
   it("fails a refusal of the library's format that is the reader's caller refusal", () => {
     const c = ALL.find((o) => o.format === 'tenths' && o.refused?.constraint === 'max');
     expect(c).toBeDefined();
@@ -1202,6 +1316,25 @@ describe("a hub's README, read inside the entry point every test opens a hub by"
     }
   });
 
+  it('reads a format whose one row of ceilings goes on with options, and faults one of no row', () => {
+    const row = '| `tenths`, `tag` | 8 | 64 |';
+    const hub = openHub(
+      ADAPTER,
+      join(
+        hubOf(README.replace(row, '| `tenths` | 8 | 64 |\n| `tag`, with `strict` | 8 | 64 |')),
+        'conformance',
+        'cases',
+      ),
+    );
+    expect('faults' in hub ? hub.faults : hub.readme.lengthDefaults).toEqual([
+      { formats: ['tenths'], with: [], default: 8, ceiling: 64 },
+      { formats: ['tag'], with: ['strict'], default: 8, ceiling: 64 },
+    ]);
+    expect(faultsOf(README.replace(row, '| `tenths` | 8 | 64 |'))).toEqual([
+      'its ceilings of max_length have no row of tag',
+    ]);
+  });
+
   it('faults a value refused for a constraint no write breaks', () => {
     const readme = README.replace('| `min_length` | `tag` |', '| `max` | `tenths` |');
     const hub = openHub(ADAPTER, join(hubOf(readme), 'conformance', 'cases'));
@@ -1224,7 +1357,8 @@ describe("the suite's line", () => {
       judgeFile(declared, file, judgedCases(declared, file, run), run);
     expect(reportLine(declared, run, 0)).toBe(
       `ltr8-toy's suite at ${CASES}: 4 files, 36 cases run, 36 passed, 0 failed, 0 listed as ` +
-        'differences, 7 skipped (tagged 7), 0 faults, declaring of an answer count',
+        'differences, 7 skipped (tagged 7), 0 faults, declaring of an answer count, taking no ' +
+        "caller's refusal word",
     );
   });
   it('faults a declaration that marks no case', () => {
