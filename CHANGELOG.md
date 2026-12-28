@@ -56,6 +56,9 @@ Changed:
 - A typed array of another kind given `Uint8Array.prototype`, such as a `Float64Array`, is no
   `Uint8Array`: a check answers `false` and a write throws a `TypeError`. 1.0.0's `bytesText`
   wrote a text of its elements, which are not its octets.
+- A `Uint8Array` of another realm, made in an iframe or a `node:vm` context, is octets, and is
+  written from its own octets, as is one given another prototype: what is a `Uint8Array` is the
+  kind the host made it as. 1.0.0's `bytesText` threw a `TypeError` for each.
 - `bytesOptionViolations` takes a format's options, `encoding` among them, and an encoding that is
   none of the four is a `TypeError` from it as from `bytesFormat`.
 - An option of the wrong type, `allowMissingPadding` that is no boolean or a refusal that is no

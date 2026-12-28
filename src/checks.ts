@@ -36,11 +36,10 @@ const KIND = intrinsic(Symbol.toStringTag);
 
 /** Whether a value given as octets is a `Uint8Array`, which a check answers of anything. */
 export function isOctets(octets: unknown): octets is Uint8Array {
-  // The host's own tag names the kind a typed array was made as, and is undefined for anything
-  // else, a proxy and an object that only inherits from `Uint8Array` among them, where a prototype
-  // may be another kind's. `instanceof` then refuses a `Uint8Array` of another realm, or given
-  // another prototype, as 1.0.0 refused it.
-  return KIND.call(octets) === 'Uint8Array' && octets instanceof Uint8Array;
+  // The host's own tag names the kind a typed array was made as, of any realm and whatever its
+  // prototype, and is undefined for anything else, a proxy and an object that only inherits from
+  // `Uint8Array` among them. It runs no code of the caller's, and decides alone.
+  return KIND.call(octets) === 'Uint8Array';
 }
 
 /**

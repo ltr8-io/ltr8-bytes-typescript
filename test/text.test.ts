@@ -175,11 +175,27 @@ describe('the arrays of a read and of a write', () => {
     },
   );
 
-  it('an array of another realm is refused, and a copy of it is read', () => {
-    const foreign = runInNewContext('new Uint8Array([77, 97, 110])') as Uint8Array;
-    expect(() => formatOf('BASE64').write(foreign)).toThrow(TypeError);
-    expect(STANDARD_BYTES_FORMAT.isWritable(foreign)).toBe(false);
-    expect(formatOf('BASE64').write(new Uint8Array(foreign))).toBe('TWFu');
+  it('an array of another realm is octets, read from its own memory by every entry', () => {
+    // 1.0.0 threw a TypeError for each; the host's brand now decides alone.
+    const whole = runInNewContext('new Uint8Array([77, 97, 110])') as Uint8Array;
+    const offset = runInNewContext(
+      'new Uint8Array(new Uint8Array([9, 9, 77, 97, 110, 9]).buffer, 2, 3)',
+    ) as Uint8Array;
+    expect(whole instanceof Uint8Array).toBe(false);
+    for (const foreign of [whole, offset]) {
+      for (const encoding of BYTES_ENCODINGS) {
+        const format = formatOf(encoding);
+        const own = format.write(Uint8Array.of(77, 97, 110));
+        expect(format.isWritable(foreign)).toBe(true);
+        expect(format.write(foreign)).toBe(own);
+        expect(format.isWritableParts(foreign, 1, 3)).toBe(true);
+        expect(format.writeParts(foreign, 1, 3)).toBe(format.write(Uint8Array.of(97, 110)));
+      }
+      const two = bytesFormat({ length: 2 });
+      expect(two.isWritable(foreign)).toBe(false);
+      expect(() => two.write(foreign)).toThrow(BytesConstraintError);
+      expect(two.writeParts(foreign, 0, 2)).toBe('TWE=');
+    }
   });
 });
 
@@ -383,10 +399,16 @@ describe('the second fix round', () => {
         expect(() => format.writeParts(notOctets, 0, 1)).toThrow(TypeError);
       }
     }
-    // A Uint8Array given another prototype is refused as 1.0.0 refused it.
-    const unrooted = Object.setPrototypeOf(Uint8Array.of(77, 97, 110), null) as Uint8Array;
-    expect(STANDARD_BYTES_FORMAT.isWritable(unrooted)).toBe(false);
-    expect(() => STANDARD_BYTES_FORMAT.write(unrooted)).toThrow(TypeError);
+    // A Uint8Array given another prototype is one still, and is written from its own octets.
+    for (const prototype of [null, Float64Array.prototype]) {
+      const rerooted = Object.setPrototypeOf(Uint8Array.of(77, 97, 110), prototype) as Uint8Array;
+      expect(STANDARD_BYTES_FORMAT.isWritable(rerooted)).toBe(true);
+      expect(STANDARD_BYTES_FORMAT.write(rerooted)).toBe('TWFu');
+    }
+    // What only inherits from Uint8Array is no typed array.
+    const like = Object.create(Uint8Array.prototype) as Uint8Array;
+    expect(STANDARD_BYTES_FORMAT.isWritable(like)).toBe(false);
+    expect(() => STANDARD_BYTES_FORMAT.write(like)).toThrow(TypeError);
   });
 
   it('a factory reads each option once, and builds the format of the first value it read', () => {

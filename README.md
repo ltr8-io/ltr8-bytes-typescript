@@ -75,14 +75,13 @@ that throw throw a `TypeError` for it. A value function that answers `null` or `
 `TypeError`.
 
 The value is the octets, the host's `Uint8Array`, and the library defines no type for it. Every
-array returned is new and the caller's, and every array given is read and not kept. An array given
-must be a `Uint8Array` of the realm the library runs in: one made in an iframe or a `node:vm`
-context is refused with a `TypeError`, as 1.0.0 refused it, unless it is given this realm's
-`Uint8Array.prototype`, and `new Uint8Array(octets)` makes one that is read. What is a `Uint8Array`
-is the kind the host made it as: a `Uint8ClampedArray`, a `Float64Array` or a `DataView` given
-`Uint8Array.prototype` is none, and is refused so too. The encodings are the four strings of
-`BYTES_ENCODINGS`. A minor version may add an encoding; a caller that matches every encoding keeps a
-default case.
+array returned is new and the caller's, and every array given is read and not kept. What is a
+`Uint8Array` is the kind the host made it as, whatever its prototype says: a `Buffer`, a subclass,
+and a `Uint8Array` made in an iframe or a `node:vm` context are each one, read through the host's
+own accessors, where 1.0.0 threw a `TypeError` for another realm's; a `Uint8ClampedArray`, a
+`Float64Array` or a `DataView` given `Uint8Array.prototype` is none, and is refused with a
+`TypeError`. The encodings are the four strings of `BYTES_ENCODINGS`. A minor version may add an
+encoding; a caller that matches every encoding keeps a default case.
 
 A format admits only some numbers of octets, and judges the number before it decodes anything:
 
