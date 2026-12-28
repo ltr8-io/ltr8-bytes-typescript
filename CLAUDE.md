@@ -68,12 +68,23 @@ npm run smoke            # packs, installs into a throwaway project, imports it 
 CI runs the job on Node 24, the oldest `package.json` admits, and on the newest released line.
 
 `test/hub/` asks the library every case of the hub's conformance suite but those of octets, which it
-skips, through every entry point it gives the case's format; `test/hub/suite.ts` reads a suite to
-the contract in its `README.md`, and is the same file in every TypeScript port whose hub holds
-stated cases. It finds the hub where `LTR8_HUB_BYTES` names a checkout, or in the directory
-`LTR8_HUBS` names, or in `.references/hubs/`, or beside this repository. **A hub that is not found
-reads green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set
-it. The commit is pinned in `scripts/fetch-references.sh`, and moving it is a change like any other.
+skips, through every entry point it gives the case's format. `test/hub/suite.ts` is the reader: it
+reads a suite to the contract in its `README.md`, at version 3 of the case format, and judges each
+case. It holds nothing of this library, so that another TypeScript port whose hub is at version 3
+copies it unchanged, with its own tests `test/hub/suite.test.ts` and `test/hub/engine.test.ts`;
+its header says what a library's adapter gives. The copies may part until every TypeScript port
+has moved. `test/hub/engine.test.ts` proves, by a small made-up library, each part of the contract
+this library's suite does not reach, each by a wrong answer it fails. `test/hub/bytes.ts` is this
+library's adapter: its four formats, their entry points, its refusals, the caller's refusals each
+read and write is asked through as well, and the figures a run comes to (`COUNTS`).
+`test/hub/bytes.test.ts` runs the suite through it, and proves by planted wrong answers each
+comparison over this library's cases. Each case's judge tells a tally every entry point it asks,
+and is faulted for one the case's shape requires and it did not ask, and for one it asked that the
+shape does not require; the totals over the suite are held to exact figures, which change with the
+pin. It finds the hub where `LTR8_HUB_BYTES` names a checkout, or in the directory `LTR8_HUBS`
+names, or in `.references/hubs/`, or beside this repository. **A hub that is not found reads
+green**: its cases skip unless `LTR8_REQUIRE_HUB_VECTORS` is set, as CI and the release set it.
+The commit is pinned in `scripts/fetch-references.sh`, and moving it is a change like any other.
 
 Packing builds first (`prepack`), so an archive made by `npm pack` or any publish holds the source
 at hand, never a `dist/` left from an earlier build.
@@ -207,10 +218,10 @@ Each is easy to break silently; the test that holds it is named.
 - **A caller's refusal is handed what the read or write was given**: a read's, the very text, the
   range and the format; a write's `syntax`, the caller's text and the format; a write's `length`,
   the format and the figures and nothing of the octets. What it answers is thrown, and no quiet
-  form or check calls it (`refusal.test.ts`, `test/hub/bytes.judge.ts`).
+  form or check calls it (`refusal.test.ts`, `test/hub/bytes.ts`).
 - **A range is the text as given between `from` and `to`**, read as a text of that alone, with
   every index into the whole text; a range that is not one is a `RangeError` from every read, and
-  is not clamped (`format.test.ts`, `reason.test.ts`, `test/hub/bytes.judge.ts`).
+  is not clamped (`format.test.ts`, `reason.test.ts`, `test/hub/bytes.test.ts`).
 - **What a format writes it reads back**: a write is held to the bound a read is, and
   `writeString` answers the text where `read` reads it and refuses it as `read` does
   (`format.test.ts`, `length.test.ts`).
@@ -239,9 +250,11 @@ Each is easy to break silently; the test that holds it is named.
   it, and no error has a cause. It is safe to log whatever the text holds, and a caller that shows
   its text quotes it itself (`no-input.test.ts`, `refusal-message.test.ts`).
 - **Every case of the hub's suite runs and passes, but those that hold octets to read**, which
-  are skipped (`test/hub/bytes.test.ts`), and the reader of the suite reports a planted fault
-  (`test/hub/planted.test.ts`). Every read takes a `string`, so the port declares that it lacks the
-  capability `octets`, and no other. Each case is asked of every read, of the text whole and of a
-  range of a larger text, and its octets of every write. The first asserts how many cases run and
-  how many are skipped. A failing case is a defect of the library or of the case, and either is an
+  are skipped (`test/hub/bytes.test.ts`), and the reader fails each answer planted wrong
+  (`test/hub/bytes.test.ts`, `test/hub/engine.test.ts`). Every read takes a `string`, so the port
+  declares that it lacks the capability `octets`, and no other. Each case is asked of every read,
+  raising and quiet and the check, of the text whole and of a range of a larger text, with the
+  library's refusals and with a caller's; and its octets of every write, whole and as a range of a
+  larger array. The run asserts how many cases run, how many are skipped, and how many times each
+  entry point is asked. A failing case is a defect of the library or of the case, and either is an
   issue at the hub: neither the reader nor the case is bent to pass.
