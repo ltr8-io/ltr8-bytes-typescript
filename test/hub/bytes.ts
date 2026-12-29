@@ -288,7 +288,7 @@ const ASKED: Readonly<Record<string, number>> = {
 };
 
 /** The hub's commit the figures are of. */
-export const PIN = 'f5bdc1ab8d1a88761ef12a1bf6a87147a723c310';
+export const PIN = '7fbb08b269a10f7857ae947cf3e348bba341a493';
 
 /** What the suite comes to at the pinned commit. It changes with the pin. */
 export const COUNTS: Counts = { run: 5_931, skipped: { octets: 859 }, asked: ASKED };
