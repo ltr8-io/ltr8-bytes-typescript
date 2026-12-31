@@ -3,7 +3,7 @@
 What each version of `@ltr8/bytes` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
 What a caller of 1.0.0 gains, loses and must change. The README's "What 1.0.0's functions became"
 gives the call on a format for each removed function.
