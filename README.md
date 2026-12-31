@@ -8,9 +8,9 @@ It is the TypeScript port of the ltr8-bytes project, one library in several lang
 is [ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). The documentation of the ltr8
 libraries is published at https://ltr8.io.
 
-This README describes `main`, whose formats are not released. The current release is 1.0.0, on npm,
-and [What 1.0.0's functions became](#what-100s-functions-became) gives the call on a format for
-each of its functions:
+The current release is 1.1.0, on npm, and
+[What 1.0.0's functions became](#what-100s-functions-became) gives the call on a format for each of
+1.0.0's functions:
 
 ```sh
 npm install @ltr8/bytes

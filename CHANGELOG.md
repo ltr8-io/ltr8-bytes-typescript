@@ -3,10 +3,38 @@
 What each version of `@ltr8/bytes` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
 What a caller of 1.0.0 gains, loses and must change. The README's "What 1.0.0's functions became"
 gives the call on a format for each removed function.
+
+Removed:
+
+- `parseBytes`, `tryParseBytes`, `isValidBytes`, `bytesRefusal` and `bytesText`.
+- `bytesParser`, `BytesParser` and `BytesParserOptions`, with a parser's `parse`, `tryParse`,
+  `isValid`, `refusal`, `violation`, `encoding` and `options`.
+- `BytesRefusal`, `BytesSyntaxRefusal` and `BytesConstraintRefusal`, the refusal as data: the
+  error states the same.
+
+Changed:
+
+- A write is bounded as a read is, 16 MiB of octets by default and up to 128 MiB by `maxLength`,
+  and held to `minLength` and `length`. 1.0.0's `bytesText` was not bounded.
+- Under an exact `length` and no `maxLength`, a text of more than 134,217,728 octets is refused for
+  `MAX_LENGTH` with that bound, by the hub's rule (ltr8-io/ltr8-bytes#58). 1.0.0 refused it for
+  `LENGTH`. A format's `options.maxLength` is 134,217,728 there; 1.0.0's parser held none.
+- A typed array of another kind given `Uint8Array.prototype`, such as a `Float64Array`, is no
+  `Uint8Array`: a check answers `false` and a write throws a `TypeError`. 1.0.0's `bytesText`
+  wrote a text of its elements, which are not its octets.
+- A `Uint8Array` of another realm, made in an iframe or a `node:vm` context, is octets, and is
+  written from its own octets, as is one given another prototype: what is a `Uint8Array` is the
+  kind the host made it as. 1.0.0's `bytesText` threw a `TypeError` for each.
+- `bytesOptionViolations` takes a format's options, `encoding` among them, and an encoding that is
+  none of the four is a `TypeError` from it as from `bytesFormat`.
+- An option of the wrong type, `allowMissingPadding` that is no boolean or a refusal that is no
+  object of two functions, is a `TypeError` from `bytesFormat`. Each option is read once, and a
+  refusal's methods once, where the format is made; each method is called with the caller's
+  object as `this`, and one changed after changes nothing.
 
 Added:
 
@@ -45,34 +73,6 @@ Added:
   with one, and more `=` than complete the quantum for `TRAILING`. `bytesFormat` refuses it set for
   base32 or base16 with a `RangeError`, and `bytesOptionViolations` reports it as a `CONFLICT` with
   `encoding` (ltr8-io/ltr8-bytes#55).
-
-Changed:
-
-- A write is bounded as a read is, 16 MiB of octets by default and up to 128 MiB by `maxLength`,
-  and held to `minLength` and `length`. 1.0.0's `bytesText` was not bounded.
-- Under an exact `length` and no `maxLength`, a text of more than 134,217,728 octets is refused for
-  `MAX_LENGTH` with that bound, by the hub's rule (ltr8-io/ltr8-bytes#58). 1.0.0 refused it for
-  `LENGTH`. A format's `options.maxLength` is 134,217,728 there; 1.0.0's parser held none.
-- A typed array of another kind given `Uint8Array.prototype`, such as a `Float64Array`, is no
-  `Uint8Array`: a check answers `false` and a write throws a `TypeError`. 1.0.0's `bytesText`
-  wrote a text of its elements, which are not its octets.
-- A `Uint8Array` of another realm, made in an iframe or a `node:vm` context, is octets, and is
-  written from its own octets, as is one given another prototype: what is a `Uint8Array` is the
-  kind the host made it as. 1.0.0's `bytesText` threw a `TypeError` for each.
-- `bytesOptionViolations` takes a format's options, `encoding` among them, and an encoding that is
-  none of the four is a `TypeError` from it as from `bytesFormat`.
-- An option of the wrong type, `allowMissingPadding` that is no boolean or a refusal that is no
-  object of two functions, is a `TypeError` from `bytesFormat`. Each option is read once, and a
-  refusal's methods once, where the format is made; each method is called with the caller's
-  object as `this`, and one changed after changes nothing.
-
-Removed:
-
-- `parseBytes`, `tryParseBytes`, `isValidBytes`, `bytesRefusal` and `bytesText`.
-- `bytesParser`, `BytesParser` and `BytesParserOptions`, with a parser's `parse`, `tryParse`,
-  `isValid`, `refusal`, `violation`, `encoding` and `options`.
-- `BytesRefusal`, `BytesSyntaxRefusal` and `BytesConstraintRefusal`, the refusal as data: the
-  error states the same.
 
 The errors, `BytesSyntaxError` and `BytesConstraintError`, their reasons and constraints,
 `BytesParserError` and `isBytesParserError` are unchanged.
